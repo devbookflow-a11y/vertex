@@ -1,6 +1,0 @@
-{
-  "name": "NexusPlanner",
-  "description": "Cockpit Executivo Mobile-First para priorização diária com limites de foco, blocos de tempo, radar de projetos e revisão semanal.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
