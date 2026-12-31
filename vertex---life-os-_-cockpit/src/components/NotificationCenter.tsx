@@ -167,20 +167,20 @@ export const NotificationCenter: React.FC = () => {
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Centro de Notificações"
-        className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8057E3] ${
+        className={`relative flex h-9 w-9 items-center justify-center rounded-full md:rounded-xl border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
           open
-            ? 'border-[#8057E3]/60 bg-[var(--primary-soft)] text-primary'
-            : 'border-input bg-secondary text-muted-foreground hover:text-foreground hover:bg-accent'
+            ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--accent)]'
+            : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
         }`}
       >
         <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className={`absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none tabular-nums ring-2 ring-background ${
+            className={`absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold font-mono leading-none tabular-nums ring-2 ring-[var(--bg)] ${
               hasUnreadWarning
                 ? 'bg-[#F9D354] text-[#0A0A0E]'
-                : 'bg-[#8057E3] text-white'
+                : 'bg-[var(--accent)] text-[var(--primary-foreground)]'
             }`}
           >
             {unreadCount > 9 ? '9+' : unreadCount}

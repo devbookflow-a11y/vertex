@@ -65,7 +65,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             onClick={handleClick}
             title={isIOS ? 'Instalar no iPhone / iPad' : 'Instalar Aplicativo (PWA)'}
             aria-label="Instalar Aplicativo"
-            className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-primary/35 bg-[var(--primary-soft)] text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+            className="mx-auto flex h-8 w-8 2xl:h-9 2xl:w-9 items-center justify-center rounded-xl border border-[var(--sidebar-active-border)] bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)] hover:opacity-90 transition-opacity cursor-pointer"
           >
             <Download className="h-4 w-4" />
           </button>
@@ -76,7 +76,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={handleClick}
-          className="w-full flex items-center justify-between gap-2 rounded-xl border border-primary/35 bg-[var(--primary-soft)] px-2.5 py-2 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground transition-colors min-h-[36px]"
+          className="w-full flex items-center justify-between gap-2 rounded-xl border border-[var(--sidebar-active-border)] bg-[var(--sidebar-active-bg)] px-2.5 py-2 text-xs font-medium text-[var(--sidebar-active-text)] hover:opacity-90 transition-opacity min-h-[36px] cursor-pointer"
         >
           <span className="flex items-center gap-2 truncate">
             <BrandLogo size="xs" alt="Vertex" />

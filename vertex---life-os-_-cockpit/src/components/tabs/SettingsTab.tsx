@@ -4,13 +4,16 @@ import {
   Bell,
   BellRing,
   Calendar,
+  CalendarOff,
   Check,
   Clock,
   Database,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   Gauge,
   Globe,
+  LogOut,
   Moon,
   Palette,
   RotateCcw,
@@ -19,19 +22,25 @@ import {
   Timer,
   Trash2,
   Upload,
+  User,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   FocusDurationDefault,
+  HOME_AREA_LABELS,
   PILLAR_COLOR_PRESETS,
   PillarId,
   ROUTINE_RESET_PRESETS,
   UiDensity,
+  VertexAccentId,
   WeekStartDay,
   formatHoursMinutes,
+  getHomeMaintenanceType,
   getResolvedPillarList,
+  getTodayDateKey,
   normalizeRoutineResetTime,
 } from '../../types/planner';
 import { playFocusCompleteChime } from '../../utils/sound';
@@ -45,7 +54,18 @@ import { BrandLogo } from '../BrandLogo';
 type SettingsSectionId = 'appearance' | 'planning' | 'notifications' | 'data';
 
 const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
+  'bento rounded-2xl text-[var(--text-main)] transition-colors duration-150';
+
+const ACCENT_OPTIONS: {
+  id: VertexAccentId;
+  label: string;
+  desc: string;
+  swatch: string;
+}[] = [
+  { id: 'purple', label: 'Roxo Elétrico', desc: 'Padrão Vertex OS', swatch: '#8057E3' },
+  { id: 'lime', label: 'Lima', desc: 'Alta energia e foco', swatch: '#84CC16' },
+  { id: 'amber', label: 'Âmbar', desc: 'Quente e editorial', swatch: '#F97316' },
+];
 
 const CAPACITY_PRESETS = [120, 180, 240, 300, 360, 480] as const;
 
@@ -113,6 +133,7 @@ export const SettingsTab: React.FC = () => {
   const {
     state,
     updateSettings,
+    setAccent,
     updateCustomPillar,
     resetCustomPillars,
     toggleNotificationsEnabled,
@@ -124,8 +145,10 @@ export const SettingsTab: React.FC = () => {
     setIcsExportOpen,
     setEcosystemManagerOpen,
     setHolidaysManagerOpen,
+    navigateTo,
     showToast,
   } = usePlanner();
+  const { signOut, session } = useAuth();
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('appearance');
   const [customCapacityInput, setCustomCapacityInput] = useState<string>(
@@ -137,6 +160,7 @@ export const SettingsTab: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isDark = state.settings.theme === 'dark';
+  const currentAccent: VertexAccentId = state.settings.accent ?? 'purple';
   const currentDensity: UiDensity = state.settings.density ?? 'comfortable';
   const currentCapacity = state.settings.dailyCapacityMinutes ?? 240;
   const currentFocusDefault: FocusDurationDefault = state.settings.defaultFocusMinutes ?? 25;
@@ -197,16 +221,96 @@ export const SettingsTab: React.FC = () => {
     updateCustomPillar(pillarId, patch);
   };
 
+  const handleExportCsv = () => {
+    const escapeCell = (val: string | number | boolean | undefined | null) => {
+      const str = val === undefined || val === null ? '' : String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    const rows: string[] = [
+      ['Módulo', 'Título', 'Status', 'Categoria / Pilar', 'Data / Prazo', 'Valor / Meta', 'Observações']
+        .map(escapeCell)
+        .join(','),
+    ];
+
+    for (const t of state.tasks) {
+      if (t.archived) continue;
+      rows.push(
+        [
+          'Tarefa',
+          t.title,
+          t.completed ? 'Concluída' : 'Pendente',
+          t.pillar,
+          t.dueDate ?? '',
+          t.durationMinutes ? `${t.durationMinutes} min` : '',
+          t.externalUrl ?? '',
+        ]
+          .map(escapeCell)
+          .join(',')
+      );
+    }
+
+    for (const m of state.homeMaintenances) {
+      const kind = getHomeMaintenanceType(m);
+      rows.push(
+        [
+          kind === 'one_time' ? 'Casa (Única)' : 'Casa (Recorrente)',
+          m.title,
+          m.status === 'completed' ? 'Concluída' : 'Ativa',
+          HOME_AREA_LABELS[m.area],
+          m.nextDueDate ?? (m.lastDoneDate ? `Realizada em ${m.lastDoneDate}` : 'Sem prazo'),
+          typeof m.cost === 'number' ? `R$ ${m.cost.toFixed(2)}` : '',
+          m.notes ?? '',
+        ]
+          .map(escapeCell)
+          .join(',')
+      );
+    }
+
+    for (const g of state.goals) {
+      rows.push(
+        [
+          'Meta',
+          g.title,
+          g.status,
+          g.pillarId,
+          g.targetDate ?? `${g.quarter}/${g.year}`,
+          `${g.milestones.filter((ms) => ms.done).length}/${g.milestones.length} marcos`,
+          '',
+        ]
+          .map(escapeCell)
+          .join(',')
+      );
+    }
+
+    const csvContent = `\uFEFF${rows.join('\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `vertex-export-${getTodayDateKey()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast('Planilha .CSV exportada com sucesso!', 'success');
+  };
+
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-5xl space-y-5 pb-10">
       {/* Page Header */}
-      <div>
-        <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
-          Configurações
-        </h1>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Personalize aparência, regras de produtividade, notificações e portabilidade de dados
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] uppercase tracking-widest text-[var(--text-muted)] font-mono">
+            PREFERÊNCIAS DO SISTEMA
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] mt-1 whitespace-normal break-words">
+            Configurações
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1 whitespace-normal break-words leading-snug">
+            Personalize aparência, cor de destaque, produtividade, sincronização e atalhos
+          </p>
+        </div>
       </div>
 
       {/* Mobile Horizontal Scrollable Tab Strip (< lg) */}
@@ -241,8 +345,8 @@ export const SettingsTab: React.FC = () => {
       {/* Responsive 2-Column Layout on Desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Desktop Vertical Internal Sidebar (lg:col-span-4) */}
-        <aside className="hidden lg:block lg:col-span-4 space-y-1.5 sticky top-20">
-          <div className={`${SURFACE_CARD} p-2 space-y-1`}>
+        <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+          <div className={`hidden lg:block ${SURFACE_CARD} p-2 space-y-1`}>
             {SETTINGS_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeSection === tab.id;
@@ -251,32 +355,90 @@ export const SettingsTab: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveSection(tab.id)}
-                  className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors border ${
+                  className={`w-full flex items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors border ${
                     active
-                      ? 'bg-[var(--primary-soft)] border-primary/40 text-foreground'
-                      : 'border-transparent text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
+                      ? 'bg-[var(--accent-tint)] border-[var(--accent)]/40 text-[var(--text-main)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)]'
                   }`}
                 >
                   <span
                     className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${
                       active
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-secondary border border-border text-muted-foreground'
+                        ? 'text-white'
+                        : 'bg-[var(--bg-surface)] border border-[var(--card-border)] text-[var(--text-muted)]'
                     }`}
+                    style={active ? { backgroundColor: 'var(--accent)' } : undefined}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
-                  <div className="min-w-0">
-                    <span className="block text-xs font-semibold leading-tight truncate">
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold whitespace-normal break-words leading-snug">
                       {tab.label}
                     </span>
-                    <span className="block text-[11px] text-muted-foreground truncate mt-0.5">
+                    <span className="block text-[11px] text-[var(--text-muted)] whitespace-normal break-words leading-snug mt-0.5">
                       {tab.desc}
                     </span>
                   </div>
                 </button>
               );
             })}
+          </div>
+
+          {/* Quick Shortcuts Bento Card (Holidays, Profile/Account, Logout) */}
+          <div className={`${SURFACE_CARD} p-4 space-y-2.5`}>
+            <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+              Atalhos Rápidos
+            </p>
+            <div className="divide-y divide-[var(--card-border)]">
+              <button
+                type="button"
+                onClick={() => setHolidaysManagerOpen(true)}
+                className="w-full flex items-center justify-between gap-2.5 py-2.5 first:pt-1 text-left text-xs font-medium text-[var(--text-main)] hover:text-[var(--accent)] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0 flex-1">
+                  <CalendarOff className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="whitespace-normal break-words leading-snug">
+                    Feriados e Recessos
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                  {state.holidays.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTo('profile')}
+                className="w-full flex items-center justify-between gap-2.5 py-2.5 text-left text-xs font-medium text-[var(--text-main)] hover:text-[var(--accent)] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0 flex-1">
+                  <User className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="whitespace-normal break-words leading-snug">
+                    Perfil &amp; Conta
+                  </span>
+                </span>
+                <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+              </button>
+
+              {session?.authenticated && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    signOut();
+                    showToast('Sessão encerrada.', 'default');
+                  }}
+                  className="w-full flex items-center justify-between gap-2.5 py-2.5 last:pb-0 text-left text-xs font-semibold hover:opacity-80 transition-opacity"
+                  style={{ color: 'var(--coral)' }}
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0 flex-1">
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    <span className="whitespace-normal break-words leading-snug">
+                      Sair da Conta (Logout)
+                    </span>
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </aside>
 
@@ -370,21 +532,21 @@ export const SettingsTab: React.FC = () => {
                           : 'border-border bg-secondary/40 hover:border-input'
                       }`}
                     >
-                      <div className="mb-3 rounded-xl border border-[#e4e6ed] bg-[#f8f9fb] p-2.5 space-y-1.5">
+                      <div className="mb-3 rounded-xl border border-[#e7e2d9] bg-[#FAF8F5] p-2.5 space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="h-2 w-12 rounded-full bg-[#6d42d8]" />
                           <span className="h-2 w-2 rounded-full bg-[#4d9e14]" />
                         </div>
                         <div className="grid grid-cols-3 gap-1.5">
-                          <span className="h-5 rounded-md bg-white border border-[#e4e6ed]" />
-                          <span className="h-5 rounded-md bg-white border border-[#e4e6ed]" />
-                          <span className="h-5 rounded-md bg-white border border-[#e4e6ed]" />
+                          <span className="h-5 rounded-md bg-white border border-[#e7e2d9]" />
+                          <span className="h-5 rounded-md bg-white border border-[#e7e2d9]" />
+                          <span className="h-5 rounded-md bg-white border border-[#e7e2d9]" />
                         </div>
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
                           <Sun className="h-3.5 w-3.5 text-warning" />
-                          <span>Claro</span>
+                          <span>Claro (Warm Cream)</span>
                         </span>
                         {!isDark && (
                           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -393,6 +555,52 @@ export const SettingsTab: React.FC = () => {
                         )}
                       </div>
                     </button>
+                  </div>
+                </div>
+
+                {/* Vertex OS Dynamic Accent Color Selector */}
+                <div className="space-y-2.5 pt-3 border-t border-[var(--card-border)]">
+                  <FieldLabel>Cor de Destaque (Accent Dinâmico)</FieldLabel>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {ACCENT_OPTIONS.map((opt) => {
+                      const active = currentAccent === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setAccent(opt.id);
+                            showToast(`Cor de destaque alterada para ${opt.label}.`, 'success');
+                          }}
+                          className={`flex items-center justify-between gap-2.5 rounded-xl border p-3 text-left transition-all ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+                              : 'border-[var(--card-border)] bg-[var(--bg-surface)] hover:border-[var(--card-hover)]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span
+                              className="h-5 w-5 rounded-full shrink-0 shadow-sm"
+                              style={{ backgroundColor: opt.swatch }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <span className="block text-xs font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                                {opt.label}
+                              </span>
+                              <span className="block text-[10px] text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+                                {opt.desc}
+                              </span>
+                            </div>
+                          </div>
+                          {active && (
+                            <Check
+                              className="h-4 w-4 shrink-0"
+                              style={{ color: opt.swatch }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -989,23 +1197,33 @@ export const SettingsTab: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     type="button"
                     onClick={exportBackupJson}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors min-h-[42px]"
+                    className="flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity min-h-[42px]"
+                    style={{ backgroundColor: 'var(--accent)' }}
                   >
-                    <Download className="h-4 w-4" />
-                    <span>Exportar Backup Completo (.json)</span>
+                    <Download className="h-4 w-4 shrink-0" />
+                    <span>Exportar Backup (.JSON)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="flex items-center justify-center gap-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors min-h-[42px]"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 shrink-0" style={{ color: 'var(--lime)' }} />
+                    <span>Exportar Planilha (.CSV)</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-input bg-secondary px-4 py-2.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary transition-colors min-h-[42px]"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors min-h-[42px]"
                   >
-                    <Upload className="h-4 w-4 text-success" />
-                    <span>Importar / Restaurar Backup (.json)</span>
+                    <Upload className="h-4 w-4 shrink-0 text-success" />
+                    <span>Importar (.JSON)</span>
                   </button>
                   <input
                     ref={fileInputRef}

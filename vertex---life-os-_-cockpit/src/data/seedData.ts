@@ -14,6 +14,7 @@ import {
   RoutineFlow,
   Trip,
   UserProfile,
+  WheelOfLifeSnapshot,
   WishlistItem,
   WorkoutDay,
   WorkoutLog,
@@ -753,6 +754,70 @@ export function createSeedUserProfile(fallbackUserName?: string): UserProfile {
   };
 }
 
+export function createSeedWheelOfLifeSnapshots(): WheelOfLifeSnapshot[] {
+  const currentYear = new Date().getFullYear();
+  const startIso = `${currentYear}-01-10T10:00:00.000Z`;
+  const midIso = `${currentYear}-06-20T10:00:00.000Z`;
+  const nowIso = new Date().toISOString();
+
+  return [
+    {
+      id: `wol_${currentYear}_start`,
+      year: currentYear,
+      periodKey: 'start',
+      label: 'Início do Ano',
+      scores: {
+        career: 7,
+        finances: 6,
+        learning: 6,
+        purpose: 7,
+        health: 5,
+        mind: 6,
+        family: 8,
+        leisure: 5,
+      },
+      createdAt: startIso,
+      updatedAt: startIso,
+    },
+    {
+      id: `wol_${currentYear}_mid`,
+      year: currentYear,
+      periodKey: 'mid',
+      label: 'Meio do Ano',
+      scores: {
+        career: 8,
+        finances: 7,
+        learning: 8,
+        purpose: 8,
+        health: 7,
+        mind: 7,
+        family: 8,
+        leisure: 6,
+      },
+      createdAt: midIso,
+      updatedAt: midIso,
+    },
+    {
+      id: `wol_${currentYear}_end`,
+      year: currentYear,
+      periodKey: 'end',
+      label: 'Atual / Fim do Ano',
+      scores: {
+        career: 8,
+        finances: 7,
+        learning: 9,
+        purpose: 8,
+        health: 7,
+        mind: 8,
+        family: 9,
+        leisure: 6,
+      },
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+}
+
 export function createEmptyCleanState(
   existingTheme?: 'light' | 'dark',
   existingColorTheme?: ColorThemeId
@@ -783,6 +848,7 @@ export function createEmptyCleanState(
     notes: [],
     yearMilestones: [],
     yearReflections: {},
+    wheelOfLifeSnapshots: [],
     wishlist: [],
     challenges: [],
     workoutPlan: createEmptyWorkoutPlan(),
@@ -805,6 +871,7 @@ export function createEmptyCleanState(
       step3AuditProjects: false,
       step4NextWeekPlan: false,
     },
+    dailyWellbeing: {},
     updatedAt: now,
   };
 }
@@ -844,6 +911,7 @@ export function createSeedState(
     notes: createSeedNotes(),
     yearMilestones: createSeedYearMilestones(),
     yearReflections: createSeedYearReflections(),
+    wheelOfLifeSnapshots: createSeedWheelOfLifeSnapshots(),
     wishlist: createSeedWishlist(),
     challenges: createSeedChallenges(),
     workoutPlan: createSeedWorkoutPlan(),
@@ -1156,6 +1224,7 @@ export function createSeedState(
       step3AuditProjects: false,
       step4NextWeekPlan: false,
     },
+    dailyWellbeing: {},
     updatedAt: now,
   };
 }

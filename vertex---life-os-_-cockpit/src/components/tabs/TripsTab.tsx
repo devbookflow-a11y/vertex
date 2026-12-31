@@ -32,12 +32,15 @@ import {
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
-
 type TripDetailTab = 'itinerary' | 'packing' | 'links';
 
 const TRIP_STATUSES: TripStatus[] = ['planning', 'upcoming', 'completed'];
+
+function getTripStatusDot(status: TripStatus): string {
+  if (status === 'completed') return 'var(--lime)';
+  if (status === 'upcoming') return 'var(--accent)';
+  return 'var(--text-muted)';
+}
 
 export const TripsTab: React.FC = () => {
   const {
@@ -84,6 +87,29 @@ export const TripsTab: React.FC = () => {
     if (sortedTrips.length === 0) return null;
     return sortedTrips.find((t) => t.id === selectedTripId) ?? sortedTrips[0];
   }, [sortedTrips, selectedTripId]);
+
+  const tripMetrics = useMemo(() => {
+    const activeTrips = sortedTrips.filter((t) => t.status !== 'completed');
+    const nextUpcoming = activeTrips.find((t) => diffDaysBetweenKeys(todayKey, t.endDate) >= 0) ?? null;
+    const nextCountdown = nextUpcoming
+      ? diffDaysBetweenKeys(todayKey, nextUpcoming.startDate)
+      : null;
+
+    const targetTrip = activeTrip ?? nextUpcoming;
+    const packedCount = targetTrip ? targetTrip.packingList.filter((p) => p.packed).length : 0;
+    const totalPack = targetTrip ? targetTrip.packingList.length : 0;
+    const packPct = totalPack > 0 ? Math.round((packedCount / totalPack) * 100) : 0;
+
+    return {
+      total: sortedTrips.length,
+      activeCount: activeTrips.length,
+      nextUpcoming,
+      nextCountdown,
+      packedCount,
+      totalPack,
+      packPct,
+    };
+  }, [sortedTrips, activeTrip, todayKey]);
 
   const packingByCategory = useMemo(() => {
     if (!activeTrip) return [];
@@ -136,8 +162,18 @@ export const TripsTab: React.FC = () => {
         status: formStatus,
         itinerary: [{ id: generateId('it'), dayLabel: 'Dia 1 — Chegada', activities: '' }],
         packingList: [
-          { id: generateId('pk'), category: 'Documentos', item: 'RG / CNH e vouchers', packed: false },
-          { id: generateId('pk'), category: 'Tech', item: 'Carregador de celular e fone', packed: false },
+          {
+            id: generateId('pk'),
+            category: 'Documentos',
+            item: 'RG / CNH e vouchers',
+            packed: false,
+          },
+          {
+            id: generateId('pk'),
+            category: 'Tech',
+            item: 'Carregador de celular e fone',
+            packed: false,
+          },
         ],
         links: [],
       });
@@ -197,74 +233,124 @@ export const TripsTab: React.FC = () => {
     setNewLinkUrl('');
   };
 
-  const getTripCountdownBadge = (trip: Trip) => {
+  const getTripCountdownMeta = (trip: Trip) => {
     if (trip.status === 'completed') {
-      return {
-        label: 'Realizada',
-        className: 'bg-muted text-muted-foreground',
-      };
+      return { label: 'Realizada', color: 'var(--lime)' };
     }
     const diffStart = diffDaysBetweenKeys(todayKey, trip.startDate);
     const diffEnd = diffDaysBetweenKeys(todayKey, trip.endDate);
     if (diffStart > 0) {
       return {
-        label: diffStart === 1 ? 'Falta 1 dia' : `Faltam ${diffStart} dias`,
-        className: 'bg-[var(--primary-soft)] text-primary',
+        label: diffStart === 1 ? 'Falta 1d' : `Faltam ${diffStart}d`,
+        color: 'var(--accent)',
       };
     }
     if (diffEnd >= 0) {
-      return {
-        label: 'Em andamento',
-        className: 'bg-success-soft text-success border border-success/30',
-      };
+      return { label: 'Em andamento', color: 'var(--lime)' };
     }
-    return {
-      label: 'Encerrada',
-      className: 'bg-muted text-muted-foreground',
-    };
+    return { label: 'Encerrada', color: 'var(--text-muted)' };
   };
 
-  return (
-    <div className="space-y-5">
-      {/* Header Banner */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-primary shrink-0">
-              <Plane className="h-4 w-4" />
-            </span>
-            <div>
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-                Planejador de Viagens
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Roteiros enxutos, checklists de bagagem reutilizáveis e reservas em um só lugar
-              </p>
-            </div>
-          </div>
+  const activePackedCount = activeTrip
+    ? activeTrip.packingList.filter((p) => p.packed).length
+    : 0;
+  const activeTotalPack = activeTrip ? activeTrip.packingList.length : 0;
+  const activePackPct =
+    activeTotalPack > 0 ? Math.round((activePackedCount / activeTotalPack) * 100) : 0;
 
-          <button
-            type="button"
-            onClick={openCreateSheet}
-            className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.98] transition-all duration-150 min-h-[36px] whitespace-nowrap"
+  return (
+    <div className="space-y-6">
+      {/* Header Row */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
+            ROTEIROS & BAGAGEM
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-tight">
+            Viagens
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Roteiros enxutos, checklists de bagagem reutilizáveis e reservas em um só lugar.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateSheet}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[38px] shrink-0"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span>Nova Viagem</span>
+        </button>
+      </header>
+
+      {/* Top KPI Strip */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Viagens Ativas
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {tripMetrics.activeCount}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {tripMetrics.total} {tripMetrics.total === 1 ? 'registrada' : 'registradas'} no total
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Próximo Embarque
+          </span>
+          <p
+            className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums"
+            style={{ color: tripMetrics.nextUpcoming ? 'var(--accent)' : 'var(--text-muted)' }}
           >
-            <Plus className="h-4 w-4" />
-            <span>Nova Viagem</span>
-          </button>
+            {tripMetrics.nextUpcoming
+              ? tripMetrics.nextCountdown !== null && tripMetrics.nextCountdown > 0
+                ? `${tripMetrics.nextCountdown}d`
+                : 'Agora'
+              : '—'}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            {tripMetrics.nextUpcoming
+              ? `${tripMetrics.nextUpcoming.destination} • ${formatDateKeyShortPT(tripMetrics.nextUpcoming.startDate)}`
+              : 'Nenhuma viagem futura agendada'}
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Checklist da Mala
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {tripMetrics.packedCount}/{tripMetrics.totalPack}
+          </p>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${tripMetrics.packPct}%`,
+                backgroundColor: tripMetrics.packPct >= 100 ? 'var(--lime)' : 'var(--accent)',
+              }}
+            />
+          </div>
         </div>
       </section>
 
       {sortedTrips.length === 0 ? (
-        <section className={`${SURFACE_CARD} p-8 text-center space-y-2.5`}>
-          <Plane className="h-7 w-7 text-muted-foreground/60 mx-auto" />
-          <p className="text-sm font-semibold text-foreground">Nenhuma viagem planejada ainda</p>
-          <p className="text-xs text-muted-foreground">
+        <section className="bento rounded-2xl p-10 text-center space-y-3">
+          <Plane className="h-7 w-7 text-[var(--text-muted)] opacity-60 mx-auto" />
+          <p className="text-sm font-semibold text-[var(--text-main)]">
+            Nenhuma viagem planejada ainda
+          </p>
+          <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug max-w-md mx-auto">
             Crie sua próxima viagem de lazer, trabalho ou congresso para montar roteiro e bagagem.
           </p>
           <button
             type="button"
             onClick={openCreateSheet}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground shadow-xs"
+            className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Criar primeira viagem</span>
@@ -272,11 +358,11 @@ export const TripsTab: React.FC = () => {
         </section>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column: Trips List */}
-          <section className="lg:col-span-4 space-y-2.5">
+          {/* Left Column: Trips Selector List */}
+          <section className="lg:col-span-4 space-y-3">
             {sortedTrips.map((trip) => {
               const selected = activeTrip?.id === trip.id;
-              const badge = getTripCountdownBadge(trip);
+              const countdown = getTripCountdownMeta(trip);
               const packedCount = trip.packingList.filter((p) => p.packed).length;
               const totalPack = trip.packingList.length;
 
@@ -285,36 +371,47 @@ export const TripsTab: React.FC = () => {
                   key={trip.id}
                   type="button"
                   onClick={() => setSelectedTripId(trip.id)}
-                  className={`w-full rounded-2xl border p-4 text-left transition-all duration-150 space-y-2 ${
+                  className={`bento w-full rounded-2xl p-5 text-left transition-all duration-150 space-y-2.5 h-auto ${
                     selected
-                      ? 'border-primary bg-[var(--primary-soft)]/35 shadow-sm'
-                      : 'border-border bg-card hover:bg-accent/40'
+                      ? '!border-[var(--accent)] bg-[var(--accent-tint)]/40'
+                      : 'hover:border-[var(--card-hover)]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold tabular-nums ${badge.className}`}
-                    >
-                      {badge.label}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: getTripStatusDot(trip.status) }}
+                        aria-hidden="true"
+                      />
+                      <span>{TRIP_STATUS_LABELS[trip.status]}</span>
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {TRIP_STATUS_LABELS[trip.status]}
+                    <span
+                      className="font-mono font-semibold tabular-nums"
+                      style={{ color: countdown.color }}
+                    >
+                      {countdown.label}
                     </span>
                   </div>
 
-                  <h2 className="text-sm font-semibold text-foreground leading-snug">
+                  <h2 className="text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                     {trip.destination}
                   </h2>
 
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3" />
-                      {formatDateKeyShortPT(trip.startDate)} → {formatDateKeyShortPT(trip.endDate)}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)] text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-3 w-3 shrink-0" />
+                      <span>
+                        {formatDateKeyShortPT(trip.startDate)} →{' '}
+                        {formatDateKeyShortPT(trip.endDate)}
+                      </span>
                     </span>
                     {totalPack > 0 && (
                       <span className="inline-flex items-center gap-1">
-                        <Briefcase className="h-3 w-3" />
-                        {packedCount}/{totalPack}
+                        <Briefcase className="h-3 w-3 shrink-0" />
+                        <span>
+                          {packedCount}/{totalPack}
+                        </span>
                       </span>
                     )}
                   </div>
@@ -323,25 +420,35 @@ export const TripsTab: React.FC = () => {
             })}
           </section>
 
-          {/* Right Column: Selected Trip Workspace with 3 Internal Tabs */}
+          {/* Right Column: Selected Trip Workspace */}
           {activeTrip && (
-            <section className={`lg:col-span-8 ${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-              <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-border">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                        getTripCountdownBadge(activeTrip).className
-                      }`}
-                    >
-                      {getTripCountdownBadge(activeTrip).label}
+            <section className="lg:col-span-8 bento rounded-2xl p-5 space-y-5 h-auto">
+              {/* Trip Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--card-border)]">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-main)]">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: getTripStatusDot(activeTrip.status) }}
+                        aria-hidden="true"
+                      />
+                      <span>{TRIP_STATUS_LABELS[activeTrip.status]}</span>
                     </span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
+                    <span aria-hidden="true">•</span>
+                    <span
+                      className="font-mono font-semibold tabular-nums"
+                      style={{ color: getTripCountdownMeta(activeTrip).color }}
+                    >
+                      {getTripCountdownMeta(activeTrip).label}
+                    </span>
+                    <span aria-hidden="true">•</span>
+                    <span className="font-mono tabular-nums">
                       {formatDateKeyShortPT(activeTrip.startDate)} →{' '}
                       {formatDateKeyShortPT(activeTrip.endDate)}
                     </span>
                   </div>
-                  <h2 className="mt-1.5 text-lg font-semibold tracking-tight text-foreground">
+                  <h2 className="text-lg sm:text-xl font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                     {activeTrip.destination}
                   </h2>
                 </div>
@@ -349,71 +456,80 @@ export const TripsTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => openEditSheet(activeTrip)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent/60 transition-colors min-h-[34px]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[34px] shrink-0"
                 >
                   <Edit3 className="h-3.5 w-3.5" />
                   <span>Editar Viagem</span>
                 </button>
               </div>
 
-              {/* 3 Internal Tabs: Roteiro | Bagagem | Reservas & Links */}
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+              {/* 3 Internal Section Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     {
                       id: 'itinerary',
-                      label: `Roteiro (${activeTrip.itinerary.length})`,
+                      label: 'Roteiro',
+                      count: `${activeTrip.itinerary.length}`,
                       icon: MapPin,
                     },
                     {
                       id: 'packing',
-                      label: `Bagagem (${activeTrip.packingList.filter((p) => p.packed).length}/${activeTrip.packingList.length})`,
+                      label: 'Bagagem',
+                      count: `${activePackedCount}/${activeTotalPack}`,
                       icon: Briefcase,
                     },
                     {
                       id: 'links',
-                      label: `Reservas (${activeTrip.links.length})`,
+                      label: 'Reservas & Links',
+                      count: `${activeTrip.links.length}`,
                       icon: Link2,
                     },
                   ] as const
                 ).map((tab) => {
                   const Icon = tab.icon;
+                  const active = detailTab === tab.id;
                   return (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setDetailTab(tab.id)}
-                      className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 px-2 text-xs font-medium tabular-nums transition-all truncate ${
-                        detailTab === tab.id
-                          ? 'bg-background text-foreground shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground'
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors ${
+                        active
+                          ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40'
+                          : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5 shrink-0 hidden sm:block" />
-                      <span className="truncate">{tab.label}</span>
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{tab.label}</span>
+                      <span className="font-mono text-[11px] opacity-80 tabular-nums">
+                        {tab.count}
+                      </span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* TAB 1: ROTEIRO */}
+              {/* TAB 1: ROTEIRO (Unified hairline-divided list) */}
               {detailTab === 'itinerary' && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {activeTrip.itinerary.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+                    <p className="py-6 text-center text-xs text-[var(--text-muted)] border-t border-b border-[var(--card-border)]">
                       Nenhum dia no roteiro ainda. Adicione abaixo o plano de cada dia.
                     </p>
                   ) : (
-                    <div className="space-y-2.5">
-                      {activeTrip.itinerary.map((day) => (
-                        <div
-                          key={day.id}
-                          className="rounded-lg border border-border bg-background p-3.5 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-primary">
-                              {day.dayLabel}
-                            </span>
+                    <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
+                      {activeTrip.itinerary.map((day, idx) => (
+                        <div key={day.id} className="py-3.5 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span className="text-xs sm:text-sm font-semibold text-[var(--accent)] whitespace-normal break-words leading-snug flex-1 min-w-0">
+                                {day.dayLabel}
+                              </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() =>
@@ -422,7 +538,7 @@ export const TripsTab: React.FC = () => {
                                 })
                               }
                               aria-label={`Remover ${day.dayLabel}`}
-                              className="text-muted-foreground hover:text-destructive transition-colors"
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--coral)] transition-colors shrink-0"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -438,104 +554,115 @@ export const TripsTab: React.FC = () => {
                               })
                             }
                             placeholder="Descreva horários, passeios, restaurantes ou palestras deste dia..."
-                            className="w-full rounded-md border border-transparent hover:border-border focus:border-primary bg-muted/25 px-2.5 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none resize-none"
+                            className="w-full rounded-lg border border-transparent hover:border-[var(--card-border)] focus:border-[var(--accent)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none leading-relaxed"
                           />
                         </div>
                       ))}
                     </div>
                   )}
 
-                  <form
-                    onSubmit={handleAddItineraryDay}
-                    className="rounded-lg border border-border bg-muted/30 p-3 space-y-2"
-                  >
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <TactileInput
-                        type="text"
-                        value={newDayLabel}
-                        onChange={(e) => setNewDayLabel(e.target.value)}
-                        placeholder={`Ex.: Dia ${activeTrip.itinerary.length + 1} — Passeio`}
-                        className="sm:w-56"
-                      />
-                      <TactileInput
-                        type="text"
-                        value={newDayActivities}
-                        onChange={(e) => setNewDayActivities(e.target.value)}
-                        placeholder="Atividades principais do dia..."
-                        className="flex-1"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!newDayLabel.trim()}
-                        className="h-10 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40 whitespace-nowrap"
-                      >
-                        + Dia
-                      </button>
-                    </div>
+                  <form onSubmit={handleAddItineraryDay} className="flex flex-col sm:flex-row gap-2">
+                    <TactileInput
+                      type="text"
+                      value={newDayLabel}
+                      onChange={(e) => setNewDayLabel(e.target.value)}
+                      placeholder={`Ex.: Dia ${activeTrip.itinerary.length + 1} — Passeio`}
+                      className="sm:w-52"
+                    />
+                    <TactileInput
+                      type="text"
+                      value={newDayActivities}
+                      onChange={(e) => setNewDayActivities(e.target.value)}
+                      placeholder="Atividades principais do dia..."
+                      className="flex-1"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newDayLabel.trim()}
+                      className="h-10 rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40 shrink-0"
+                    >
+                      + Dia
+                    </button>
                   </form>
                 </div>
               )}
 
-              {/* TAB 2: BAGAGEM (CHECKLIST REUTILIZÁVEL) */}
+              {/* TAB 2: BAGAGEM (Unified hairline-divided checklist) */}
               {detailTab === 'packing' && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {activeTrip.packingList.filter((p) => p.packed).length} de{' '}
-                      {activeTrip.packingList.length} itens na mala
-                    </span>
-                    {activeTrip.packingList.some((p) => p.packed) && (
-                      <button
-                        type="button"
-                        onClick={() => resetTripPackingList(activeTrip.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent/60 transition-colors"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5 text-primary" />
-                        <span>Resetar checklist</span>
-                      </button>
-                    )}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                        {activePackedCount}/{activeTotalPack} itens prontos ({activePackPct}%)
+                      </span>
+                      {activeTrip.packingList.some((p) => p.packed) && (
+                        <button
+                          type="button"
+                          onClick={() => resetTripPackingList(activeTrip.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5 text-[var(--accent)]" />
+                          <span>Resetar checklist</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${activePackPct}%`,
+                          backgroundColor: activePackPct >= 100 ? 'var(--lime)' : 'var(--accent)',
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {packingByCategory.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+                    <p className="py-6 text-center text-xs text-[var(--text-muted)] border-t border-b border-[var(--card-border)]">
                       Checklist vazio. Adicione itens de bagagem abaixo.
                     </p>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       {packingByCategory.map(([category, items]) => (
-                        <div key={category} className="space-y-1.5">
-                          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            {category}
-                          </h3>
-                          <div className="space-y-1">
+                        <div key={category} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 pb-1">
+                            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              {category}
+                            </h3>
+                            <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                              {items.filter((i) => i.packed).length}/{items.length}
+                            </span>
+                          </div>
+                          <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
                             {items.map((pk) => (
                               <div
                                 key={pk.id}
-                                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
-                                  pk.packed
-                                    ? 'border-border/70 bg-secondary/40'
-                                    : 'border-border bg-secondary/60 hover:bg-accent/40'
-                                }`}
+                                className="flex items-center justify-between gap-2 py-2.5"
                               >
                                 <button
                                   type="button"
                                   onClick={() => toggleTripPackingItem(activeTrip.id, pk.id)}
-                                  className="flex flex-1 items-center gap-2.5 text-left min-w-0"
+                                  className="flex flex-1 items-center gap-3 text-left min-w-0"
                                 >
                                   <span
-                                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors"
+                                    style={
                                       pk.packed
-                                        ? 'bg-success border-success text-[#050507]'
-                                        : 'border-input bg-card'
-                                    }`}
+                                        ? {
+                                            backgroundColor: 'var(--lime)',
+                                            borderColor: 'var(--lime)',
+                                            color: '#050507',
+                                          }
+                                        : { borderColor: 'var(--card-hover)' }
+                                    }
                                   >
                                     {pk.packed && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                                   </span>
                                   <span
-                                    className={`text-xs sm:text-sm truncate ${
+                                    className={`text-xs sm:text-sm whitespace-normal break-words leading-snug flex-1 min-w-0 ${
                                       pk.packed
-                                        ? 'line-through text-muted-foreground'
-                                        : 'text-foreground font-medium'
+                                        ? 'line-through text-[var(--text-muted)]'
+                                        : 'text-[var(--text-main)] font-medium'
                                     }`}
                                   >
                                     {pk.item}
@@ -551,7 +678,7 @@ export const TripsTab: React.FC = () => {
                                     })
                                   }
                                   aria-label={`Remover ${pk.item}`}
-                                  className="text-muted-foreground hover:text-destructive transition-colors shrink-0"
+                                  className="p-1 text-[var(--text-muted)] hover:text-[var(--coral)] transition-colors shrink-0"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -565,12 +692,12 @@ export const TripsTab: React.FC = () => {
 
                   <form
                     onSubmit={handleAddPackingItem}
-                    className="rounded-lg border border-border bg-muted/30 p-3 flex flex-col sm:flex-row gap-2"
+                    className="flex flex-col sm:flex-row gap-2 pt-2"
                   >
                     <select
                       value={newPackCategory}
                       onChange={(e) => setNewPackCategory(e.target.value)}
-                      className="h-10 rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground sm:w-36"
+                      className="h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-main)] sm:w-36 focus:outline-none focus:border-[var(--accent)]"
                     >
                       <option value="Documentos">Documentos</option>
                       <option value="Roupas">Roupas</option>
@@ -588,7 +715,7 @@ export const TripsTab: React.FC = () => {
                     <button
                       type="submit"
                       disabled={!newPackItem.trim()}
-                      className="h-10 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40 whitespace-nowrap"
+                      className="h-10 rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40 shrink-0"
                     >
                       + Item
                     </button>
@@ -596,27 +723,29 @@ export const TripsTab: React.FC = () => {
                 </div>
               )}
 
-              {/* TAB 3: RESERVAS & LINKS */}
+              {/* TAB 3: RESERVAS & LINKS (Unified hairline-divided list) */}
               {detailTab === 'links' && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {activeTrip.links.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+                    <p className="py-6 text-center text-xs text-[var(--text-muted)] border-t border-b border-[var(--card-border)]">
                       Adicione vouchers, reservas de hotel, passagens ou rotas no mapa.
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
                       {activeTrip.links.map((lk) => {
                         const safe = formatSafeUrl(lk.url);
                         return (
                           <div
                             key={lk.id}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3.5 py-2.5"
+                            className="flex items-start justify-between gap-3 py-3"
                           >
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm font-medium text-foreground truncate">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <p className="text-sm font-medium text-[var(--text-main)] whitespace-normal break-words leading-snug">
                                 {lk.label}
                               </p>
-                              <p className="text-[11px] text-muted-foreground truncate">{lk.url}</p>
+                              <p className="text-[11px] font-mono text-[var(--text-muted)] whitespace-normal break-all leading-snug">
+                                {lk.url}
+                              </p>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {safe && (
@@ -624,7 +753,7 @@ export const TripsTab: React.FC = () => {
                                   href={safe}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-primary hover:border-primary/50"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)]/50 transition-colors"
                                 >
                                   <span>Abrir</span>
                                   <ExternalLink className="h-3 w-3" />
@@ -638,7 +767,7 @@ export const TripsTab: React.FC = () => {
                                   })
                                 }
                                 aria-label={`Remover link ${lk.label}`}
-                                className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-destructive"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--coral)] transition-colors"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -649,10 +778,7 @@ export const TripsTab: React.FC = () => {
                     </div>
                   )}
 
-                  <form
-                    onSubmit={handleAddLink}
-                    className="rounded-lg border border-border bg-muted/30 p-3 space-y-2"
-                  >
+                  <form onSubmit={handleAddLink} className="space-y-2.5 pt-1">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <TactileInput
                         type="text"
@@ -669,7 +795,7 @@ export const TripsTab: React.FC = () => {
                     <button
                       type="submit"
                       disabled={!newLinkLabel.trim() || !newLinkUrl.trim()}
-                      className="h-9 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
+                      className="h-9 rounded-xl bg-[var(--accent)] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
                     >
                       + Adicionar Reserva / Link
                     </button>
@@ -703,7 +829,7 @@ export const TripsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -711,7 +837,7 @@ export const TripsTab: React.FC = () => {
               type="submit"
               form="trip-edit-form"
               disabled={!formDestination.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all duration-150 shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
             >
               {editingTrip ? 'Salvar Alterações' : 'Criar Viagem'}
             </button>
@@ -741,7 +867,7 @@ export const TripsTab: React.FC = () => {
                 type="date"
                 value={formStartDate}
                 onChange={(e) => setFormStartDate(e.target.value)}
-                className="tabular-nums"
+                className="font-mono tabular-nums"
               />
             </div>
             <div>
@@ -751,23 +877,23 @@ export const TripsTab: React.FC = () => {
                 type="date"
                 value={formEndDate}
                 onChange={(e) => setFormEndDate(e.target.value)}
-                className="tabular-nums"
+                className="font-mono tabular-nums"
               />
             </div>
           </div>
 
           <div>
             <FieldLabel>Status</FieldLabel>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+            <div className="grid grid-cols-3 gap-1.5">
               {TRIP_STATUSES.map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setFormStatus(st)}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-all ${
+                  className={`rounded-xl py-2 px-2 text-xs font-medium border transition-colors ${
                     formStatus === st
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40'
+                      : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
                   }`}
                 >
                   {TRIP_STATUS_LABELS[st]}
@@ -775,7 +901,6 @@ export const TripsTab: React.FC = () => {
               ))}
             </div>
           </div>
-
         </form>
       </ResponsiveSheet>
     </div>

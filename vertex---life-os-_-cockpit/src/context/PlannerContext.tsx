@@ -1,10 +1,14 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
+  ActiveWorkoutSession,
   COLOR_THEMES,
   Challenge,
   ColorThemeId,
   CustomRecurrenceRule,
+  DailyWellbeing,
   DAYS_OF_WEEK,
+  DEFAULT_WATER_GOAL_ML,
+  DEFAULT_WATER_STEP_ML,
   DayOfWeekIndex,
   EcosystemApp,
   EcosystemCategory,
@@ -55,12 +59,17 @@ import {
   TripPackingItem,
   TripStatus,
   UserProfile,
+  VertexAccentId,
   WEEK_DAYS_MON_FIRST,
   WeeklyReviewProgress,
+  WheelOfLifePeriodKey,
+  WheelOfLifeScores,
+  WheelOfLifeSnapshot,
   WishlistCategory,
   WishlistItem,
   WishlistPriority,
   WorkoutDay,
+  WorkoutEffortLevel,
   WorkoutLog,
   YearMilestone,
   YearReflection,
@@ -89,6 +98,13 @@ import {
   fetchRemoteWorkspace,
   upsertRemoteWorkspace,
 } from '../services/workspaceSyncService';
+import {
+  createFocusedWorkoutSession,
+  getSessionElapsedMs,
+  getSessionProgress,
+  loadActiveWorkoutSession,
+  saveActiveWorkoutSession,
+} from '../utils/workoutSession';
 
 export interface ToastMessage {
   id: string;
@@ -112,10 +128,12 @@ interface PlannerContextValue {
   // Settings, Theme, Profile & Pillars
   toggleTheme: () => void;
   setColorTheme: (colorTheme: ColorThemeId) => void;
+  setAccent: (accent: VertexAccentId) => void;
   updateSettings: (partial: Partial<PlannerState['settings']>) => void;
   updateUserProfile: (partial: Partial<UserProfile>) => void;
   updateCustomPillar: (pillarId: PillarId, patch: Partial<PillarCustomization>) => void;
   resetCustomPillars: () => void;
+  updateDailyWellbeing: (dateKey: string, patch: Partial<DailyWellbeing>) => void;
 
   // Tasks & Top 3 (WIP Limit = 3)
   top3Slots: (Task | null)[];
@@ -207,6 +225,7 @@ interface PlannerContextValue {
     timeOfDay: RoutineTimeOfDay;
     pillarId: PillarId;
     steps: { text: string }[];
+    daysOfWeek?: number[];
     externalUrl?: string;
   }) => void;
   updateRoutineFlow: (id: string, patch: Partial<RoutineFlow>) => void;
@@ -270,6 +289,17 @@ interface PlannerContextValue {
   updateYearMilestone: (id: string, patch: Partial<YearMilestone>) => void;
   deleteYearMilestone: (id: string) => void;
   updateYearReflection: (year: number, patch: Partial<Omit<YearReflection, 'year'>>) => void;
+  upsertWheelOfLifeSnapshot: (
+    snapshot: {
+      id?: string;
+      year: number;
+      periodKey: WheelOfLifePeriodKey;
+      label: string;
+      scores: WheelOfLifeScores;
+    },
+    options?: { silent?: boolean; toastMessage?: string }
+  ) => WheelOfLifeSnapshot;
+  deleteWheelOfLifeSnapshot: (id: string) => void;
 
   // Notes & Structured Notebook
   addNote: (input: {
@@ -321,6 +351,19 @@ interface PlannerContextValue {
   toggleWorkoutDayCompleted: (dayOfWeek: DayOfWeekIndex, dateKey?: string) => void;
   addWorkoutLog: (input: Omit<WorkoutLog, 'id'>) => WorkoutLog;
   deleteWorkoutLog: (id: string) => void;
+  activeWorkoutSession: ActiveWorkoutSession | null;
+  workoutPlayerOpen: boolean;
+  startFocusedWorkout: (dayOfWeek: DayOfWeekIndex) => void;
+  resumeFocusedWorkout: () => void;
+  minimizeFocusedWorkout: () => void;
+  updateActiveWorkoutSession: (
+    updater: (prev: ActiveWorkoutSession) => ActiveWorkoutSession
+  ) => void;
+  discardFocusedWorkout: () => void;
+  completeFocusedWorkout: (summary: {
+    effortLevel: WorkoutEffortLevel;
+    notes?: string;
+  }) => void;
 
   // Wave 2: Autocuidado — Refeições
   updateMealDay: (
@@ -476,6 +519,14 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [ecosystemManagerOpen, setEcosystemManagerOpen] = useState<boolean>(false);
   const [icsExportOpen, setIcsExportOpen] = useState<boolean>(false);
   const [holidaysManagerOpen, setHolidaysManagerOpen] = useState<boolean>(false);
+  const [activeWorkoutSession, setActiveWorkoutSession] = useState<ActiveWorkoutSession | null>(
+    () => loadActiveWorkoutSession()
+  );
+  const [workoutPlayerOpen, setWorkoutPlayerOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    saveActiveWorkoutSession(activeWorkoutSession);
+  }, [activeWorkoutSession]);
 
   const openFocusMode = useCallback((taskId: string) => {
     setFocusTaskId(taskId);
@@ -583,11 +634,12 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [state, isCloudAuthenticated, session?.userId]);
 
-  // Sync light/dark mode and dynamic palette class with <html>
+  // Sync light/dark mode, dynamic palette class, and data-accent attribute with <html>
   useEffect(() => {
     const root = document.documentElement;
     const isDark = state.settings.theme === 'dark';
     const activePalette: ColorThemeId = state.settings.colorTheme ?? 'obsidian';
+    const activeAccent: VertexAccentId = state.settings.accent ?? 'purple';
 
     root.classList.toggle('dark', isDark);
 
@@ -595,14 +647,15 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       root.classList.remove(palette.className);
     }
     root.classList.add(`theme-${activePalette}`);
+    root.setAttribute('data-accent', activeAccent);
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#000000' : '#F8F9FB');
+      metaTheme.setAttribute('content', isDark ? '#000000' : '#F7F4EF');
     }
 
     root.classList.toggle('density-compact', state.settings.density === 'compact');
-  }, [state.settings.theme, state.settings.colorTheme, state.settings.density]);
+  }, [state.settings.theme, state.settings.colorTheme, state.settings.accent, state.settings.density]);
 
   useEffect(() => {
     const cleanName = state.settings.appName.trim() || 'NexusPlanner';
@@ -787,6 +840,16 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       settings: {
         ...prev.settings,
         colorTheme,
+      },
+    }));
+  }, []);
+
+  const setAccent = useCallback((accent: VertexAccentId) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        accent,
       },
     }));
   }, []);
@@ -1674,6 +1737,47 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [showToast]
   );
 
+  // --- DAILY WELLBEING (Pulso do Dia: Water, Sleep, Mood) ---
+  const updateDailyWellbeing = useCallback(
+    (dateKey: string, patch: Partial<DailyWellbeing>) => {
+      setState((prev) => {
+        const existingMap = prev.dailyWellbeing ?? {};
+        const prevEntry = existingMap[dateKey];
+        // Inherit latest configured waterGoalMl & waterStepMl if starting a fresh day
+        const fallbackGoal =
+          prevEntry?.waterGoalMl ??
+          Object.values(existingMap).find((e) => e.waterGoalMl > 0)?.waterGoalMl ??
+          DEFAULT_WATER_GOAL_ML;
+        const fallbackStep =
+          prevEntry?.waterStepMl ??
+          Object.values(existingMap).find((e) => (e.waterStepMl ?? 0) > 0)?.waterStepMl ??
+          DEFAULT_WATER_STEP_ML;
+        const baseEntry: DailyWellbeing = prevEntry ?? {
+          waterMl: 0,
+          waterGoalMl: fallbackGoal,
+          waterStepMl: fallbackStep,
+        };
+        const nextEntry: DailyWellbeing = {
+          ...baseEntry,
+          ...patch,
+        };
+        nextEntry.waterMl = Math.max(0, Math.min(20000, Math.round(nextEntry.waterMl)));
+        nextEntry.waterGoalMl = Math.max(250, Math.min(10000, Math.round(nextEntry.waterGoalMl)));
+        if (nextEntry.waterStepMl !== undefined) {
+          nextEntry.waterStepMl = Math.max(50, Math.min(2000, Math.round(nextEntry.waterStepMl)));
+        }
+        return {
+          ...prev,
+          dailyWellbeing: {
+            ...existingMap,
+            [dateKey]: nextEntry,
+          },
+        };
+      });
+    },
+    []
+  );
+
   // --- ROUTINE FLOWS (Wave 1) ---
   const addRoutineFlow: PlannerContextValue['addRoutineFlow'] = useCallback(
     (input) => {
@@ -1684,12 +1788,18 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         .filter(Boolean)
         .map((text) => ({ id: generateId('st'), text, done: false }));
 
+      const cleanDays =
+        Array.isArray(input.daysOfWeek) && input.daysOfWeek.length > 0 && input.daysOfWeek.length < 7
+          ? Array.from(new Set(input.daysOfWeek.filter((d) => d >= 0 && d <= 6))).sort((a, b) => a - b)
+          : undefined;
+
       const flow: RoutineFlow = {
         id: generateId('flow'),
         title: trimmed,
         timeOfDay: input.timeOfDay,
         pillarId: input.pillarId,
         steps,
+        ...(cleanDays ? { daysOfWeek: cleanDays } : {}),
         externalUrl: input.externalUrl?.trim() || undefined,
         lastResetDate:
           input.timeOfDay === 'weekly'
@@ -2117,6 +2227,77 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       });
     },
     []
+  );
+
+  const upsertWheelOfLifeSnapshot: PlannerContextValue['upsertWheelOfLifeSnapshot'] = useCallback(
+    (input, options) => {
+      const nowIso = new Date().toISOString();
+      const targetId =
+        input.id ??
+        (input.periodKey === 'custom'
+          ? generateId('wol')
+          : `wol_${input.year}_${input.periodKey}`);
+
+      const cleanScores: WheelOfLifeScores = {
+        career: Math.max(0, Math.min(10, Math.round(input.scores.career))),
+        finances: Math.max(0, Math.min(10, Math.round(input.scores.finances))),
+        learning: Math.max(0, Math.min(10, Math.round(input.scores.learning))),
+        purpose: Math.max(0, Math.min(10, Math.round(input.scores.purpose))),
+        health: Math.max(0, Math.min(10, Math.round(input.scores.health))),
+        mind: Math.max(0, Math.min(10, Math.round(input.scores.mind))),
+        family: Math.max(0, Math.min(10, Math.round(input.scores.family))),
+        leisure: Math.max(0, Math.min(10, Math.round(input.scores.leisure))),
+      };
+
+      const created: WheelOfLifeSnapshot = {
+        id: targetId,
+        year: input.year,
+        periodKey: input.periodKey,
+        label: input.label.trim() || 'Snapshot',
+        scores: cleanScores,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      setState((prev) => {
+        const list = prev.wheelOfLifeSnapshots ?? [];
+        const existingIndex = list.findIndex((s) => s.id === targetId);
+        if (existingIndex >= 0) {
+          const updatedList = list.map((s, idx) =>
+            idx === existingIndex
+              ? {
+                  ...s,
+                  label: created.label,
+                  scores: cleanScores,
+                  updatedAt: nowIso,
+                }
+              : s
+          );
+          return { ...prev, wheelOfLifeSnapshots: updatedList };
+        }
+        return {
+          ...prev,
+          wheelOfLifeSnapshots: [...list, created],
+        };
+      });
+
+      if (!options?.silent) {
+        showToast(options?.toastMessage ?? `Snapshot "${created.label}" salvo.`, 'success');
+      }
+      return created;
+    },
+    [showToast]
+  );
+
+  const deleteWheelOfLifeSnapshot = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        wheelOfLifeSnapshots: (prev.wheelOfLifeSnapshots ?? []).filter((s) => s.id !== id),
+      }));
+      showToast('Snapshot removido.');
+    },
+    [showToast]
   );
 
   // --- NOTES ---
@@ -2614,10 +2795,23 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         workoutName: input.workoutName.trim() || 'Treino Registrado',
         completedExercises: Math.max(0, Math.round(input.completedExercises)),
         totalExercises: Math.max(0, Math.round(input.totalExercises)),
+        completedSets:
+          typeof input.completedSets === 'number' && Number.isFinite(input.completedSets)
+            ? Math.max(0, Math.round(input.completedSets))
+            : undefined,
+        totalSets:
+          typeof input.totalSets === 'number' && Number.isFinite(input.totalSets)
+            ? Math.max(0, Math.round(input.totalSets))
+            : undefined,
         durationMinutes:
           typeof input.durationMinutes === 'number' && Number.isFinite(input.durationMinutes)
             ? Math.max(0, Math.round(input.durationMinutes))
             : undefined,
+        durationSeconds:
+          typeof input.durationSeconds === 'number' && Number.isFinite(input.durationSeconds)
+            ? Math.max(0, Math.round(input.durationSeconds))
+            : undefined,
+        effortLevel: input.effortLevel,
         notes: input.notes?.trim() ? input.notes.trim() : undefined,
       };
 
@@ -2649,6 +2843,76 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return newLog;
     },
     []
+  );
+
+  const startFocusedWorkout = useCallback(
+    (dayOfWeek: DayOfWeekIndex) => {
+      // If there's already an active session for this same workout day, simply resume it
+      if (activeWorkoutSession && activeWorkoutSession.dayOfWeek === dayOfWeek) {
+        setWorkoutPlayerOpen(true);
+        return;
+      }
+
+      const plan = state.workoutPlan.find((w) => w.dayOfWeek === dayOfWeek);
+      if (!plan) return;
+
+      const session = createFocusedWorkoutSession(plan, dayOfWeek);
+      setActiveWorkoutSession(session);
+      setWorkoutPlayerOpen(true);
+    },
+    [activeWorkoutSession, state.workoutPlan]
+  );
+
+  const resumeFocusedWorkout = useCallback(() => {
+    if (activeWorkoutSession) {
+      setWorkoutPlayerOpen(true);
+    }
+  }, [activeWorkoutSession]);
+
+  const minimizeFocusedWorkout = useCallback(() => {
+    setWorkoutPlayerOpen(false);
+  }, []);
+
+  const updateActiveWorkoutSession = useCallback(
+    (updater: (prev: ActiveWorkoutSession) => ActiveWorkoutSession) => {
+      setActiveWorkoutSession((prev) => (prev ? updater(prev) : null));
+    },
+    []
+  );
+
+  const discardFocusedWorkout = useCallback(() => {
+    setWorkoutPlayerOpen(false);
+    setActiveWorkoutSession(null);
+    showToast('Sessão de treino descartada.');
+  }, [showToast]);
+
+  const completeFocusedWorkout = useCallback(
+    (summary: { effortLevel: WorkoutEffortLevel; notes?: string }) => {
+      if (!activeWorkoutSession) return;
+      const elapsedMs = getSessionElapsedMs(activeWorkoutSession, Date.now());
+      const elapsedSeconds = Math.max(1, Math.round(elapsedMs / 1000));
+      const durationMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
+      const progress = getSessionProgress(activeWorkoutSession);
+
+      addWorkoutLog({
+        date: getTodayDateKey(),
+        workoutDayId: String(activeWorkoutSession.dayOfWeek),
+        workoutName: activeWorkoutSession.workoutTitle,
+        completedExercises: progress.completedExercises,
+        totalExercises: progress.totalExercises,
+        completedSets: progress.completedSets,
+        totalSets: progress.totalSets,
+        durationMinutes,
+        durationSeconds: elapsedSeconds,
+        effortLevel: summary.effortLevel,
+        notes: summary.notes?.trim() || undefined,
+      });
+
+      setWorkoutPlayerOpen(false);
+      setActiveWorkoutSession(null);
+      showToast('Treino concluído e salvo no histórico!', 'success');
+    },
+    [activeWorkoutSession, addWorkoutLog, showToast]
   );
 
   const deleteWorkoutLog = useCallback(
@@ -3445,6 +3709,7 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     dismissToast,
     toggleTheme,
     setColorTheme,
+    setAccent,
     updateSettings,
     updateUserProfile,
     updateCustomPillar,
@@ -3480,6 +3745,7 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     addHabit,
     updateHabit,
     deleteHabit,
+    updateDailyWellbeing,
     addRoutineFlow,
     updateRoutineFlow,
     deleteRoutineFlow,
@@ -3507,6 +3773,8 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updateYearMilestone,
     deleteYearMilestone,
     updateYearReflection,
+    upsertWheelOfLifeSnapshot,
+    deleteWheelOfLifeSnapshot,
     addNote,
     updateNote,
     deleteNote,
@@ -3525,6 +3793,14 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     toggleWorkoutDayCompleted,
     addWorkoutLog,
     deleteWorkoutLog,
+    activeWorkoutSession,
+    workoutPlayerOpen,
+    startFocusedWorkout,
+    resumeFocusedWorkout,
+    minimizeFocusedWorkout,
+    updateActiveWorkoutSession,
+    discardFocusedWorkout,
+    completeFocusedWorkout,
     updateMealDay,
     copyMealDayTo,
     duplicateMealPlanToNote,

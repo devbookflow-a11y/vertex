@@ -74,7 +74,7 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Navegação inferior"
-      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-background/95 dark:bg-[#0A0A0E]/95 backdrop-blur-md border-t border-sidebar-border pb-[env(safe-area-inset-bottom)]"
+      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[var(--bg)]/95 backdrop-blur-md border-t border-[var(--card-border)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-4 h-16">
         {items.map((item) => {

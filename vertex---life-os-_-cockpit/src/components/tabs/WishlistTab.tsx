@@ -26,13 +26,10 @@ import {
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
-
-const PRIORITY_STYLE: Record<WishlistPriority, string> = {
-  high: 'text-rose-500 dark:text-rose-400',
-  medium: 'text-warning',
-  low: 'text-muted-foreground',
+const PRIORITY_DOT_COLOR: Record<WishlistPriority, string> = {
+  high: '#FB7185',
+  medium: '#F9D354',
+  low: 'var(--text-muted)',
 };
 
 export const WishlistTab: React.FC = () => {
@@ -69,10 +66,22 @@ export const WishlistTab: React.FC = () => {
   }, [state.wishlist, categoryFilter, priorityFilter, statusFilter]);
 
   const totals = useMemo(() => {
+    const totalCount = state.wishlist.length;
     const filteredValue = filteredItems.reduce((sum, i) => sum + (i.estimatedPrice ?? 0), 0);
-    const pendingCount = state.wishlist.filter((i) => !i.acquired).length;
-    const acquiredCount = state.wishlist.filter((i) => i.acquired).length;
-    return { filteredValue, pendingCount, acquiredCount };
+    const pendingItems = state.wishlist.filter((i) => !i.acquired);
+    const acquiredItems = state.wishlist.filter((i) => i.acquired);
+    const pendingCount = pendingItems.length;
+    const acquiredCount = acquiredItems.length;
+    const totalPendingValue = pendingItems.reduce((sum, i) => sum + (i.estimatedPrice ?? 0), 0);
+    const acquiredValue = acquiredItems.reduce((sum, i) => sum + (i.estimatedPrice ?? 0), 0);
+    return {
+      totalCount,
+      filteredValue,
+      pendingCount,
+      acquiredCount,
+      totalPendingValue,
+      acquiredValue,
+    };
   }, [filteredItems, state.wishlist]);
 
   const openCreateModal = () => {
@@ -134,233 +143,304 @@ export const WishlistTab: React.FC = () => {
     WISHLIST_CATEGORIES.find((c) => c.id === cat)?.label ?? cat;
 
   return (
-    <div className="space-y-5">
-      {/* Header & Discrete Budget Totalizer */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-              Lista de Desejos Planejada
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Centralize compras, livros, cursos e experiências com intencionalidade
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* Header Row */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-widest text-[var(--text-muted)]">
+            PLANEJAMENTO & CONSUMO
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)]">
+            Lista de Desejos
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Centralize compras, livros, cursos e experiências com intencionalidade e orçamento claro.
+          </p>
+        </div>
 
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[38px] shrink-0"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Novo Item</span>
+        </button>
+      </header>
+
+      {/* Top KPIs */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Total de Itens
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--accent)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {totals.totalCount}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {totals.pendingCount} pendentes • {filteredItems.length} no filtro
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Valor Estimado (Filtro)
+            </span>
+            <ShoppingBag className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+          </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)] whitespace-normal break-words">
+            {formatCurrencyBRL(totals.filteredValue)}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            Pendentes: {formatCurrencyBRL(totals.totalPendingValue)}
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Adquiridos
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--lime)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <div
+            className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums"
+            style={{ color: totals.acquiredCount > 0 ? 'var(--lime)' : 'var(--text-main)' }}
+          >
+            {totals.acquiredCount}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {formatCurrencyBRL(totals.acquiredValue)} conquistados
+          </p>
+        </div>
+      </section>
+
+      {/* Filter Bar */}
+      <section className="bento rounded-2xl p-4 sm:p-5 space-y-3">
+        {/* Category Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors min-h-[36px] whitespace-nowrap"
+            onClick={() => setCategoryFilter('all')}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+              categoryFilter === 'all'
+                ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
+            }`}
           >
-            <Plus className="h-4 w-4" />
-            <span>Novo Item</span>
+            Todas categorias
           </button>
-        </div>
-
-        {/* Discrete Totalizer Strip */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="block text-[11px] text-muted-foreground">Total estimado (filtro)</span>
-            <p className="mt-1 text-base sm:text-lg font-semibold text-foreground tabular-nums truncate">
-              {formatCurrencyBRL(totals.filteredValue)}
-            </p>
-            <span className="text-[11px] text-muted-foreground tabular-nums">
-              {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'itens'}
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="block text-[11px] text-muted-foreground">Planejados</span>
-            <p className="mt-1 text-base sm:text-lg font-semibold text-foreground tabular-nums">
-              {totals.pendingCount}
-            </p>
-            <span className="text-[11px] text-muted-foreground">na fila</span>
-          </div>
-
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="block text-[11px] text-muted-foreground">Conquistados</span>
-            <p className="mt-1 text-base sm:text-lg font-semibold text-success tabular-nums">
-              {totals.acquiredCount}
-            </p>
-            <span className="text-[11px] text-muted-foreground">adquiridos</span>
-          </div>
-        </div>
-
-        {/* Filter Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-          {/* Category Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {WISHLIST_CATEGORIES.map((cat) => (
             <button
+              key={cat.id}
               type="button"
-              onClick={() => setCategoryFilter('all')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-                categoryFilter === 'all'
-                  ? 'bg-foreground text-background border-foreground'
-                  : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
+              onClick={() => setCategoryFilter(categoryFilter === cat.id ? 'all' : cat.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+                categoryFilter === cat.id
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                  : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
               }`}
             >
-              Todas
+              {cat.label}
             </button>
-            {WISHLIST_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCategoryFilter(cat.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-                  categoryFilter === cat.id
-                    ? 'bg-[var(--primary-soft)] text-primary border-primary/40'
-                    : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
+          ))}
+        </div>
 
-          {/* Priority + Status Switchers */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 border border-border/60">
-              {(['all', 'high', 'medium', 'low'] as const).map((prio) => (
+        {/* Priority + Status Switchers */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--card-border)]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['all', 'high', 'medium', 'low'] as const).map((prio) => {
+              const active = priorityFilter === prio;
+              return (
                 <button
                   key={prio}
                   type="button"
                   onClick={() => setPriorityFilter(prio)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    priorityFilter === prio
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium border transition-colors ${
+                    active
+                      ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                      : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
                   }`}
                 >
-                  {prio === 'all' ? 'Prioridade' : WISHLIST_PRIORITY_LABELS[prio]}
+                  {prio !== 'all' && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: PRIORITY_DOT_COLOR[prio] }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{prio === 'all' ? 'Todas prioridades' : WISHLIST_PRIORITY_LABELS[prio]}</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
+          </div>
 
-            <div className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5 border border-border/60">
-              {([
-                { id: 'pending', label: 'Desejados' },
-                { id: 'acquired', label: 'Conquistados' },
-                { id: 'all', label: 'Todos' },
-              ] as const).map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setStatusFilter(st.id)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                    statusFilter === st.id
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
+          <div className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+            {([
+              { id: 'pending', label: 'Desejados' },
+              { id: 'acquired', label: 'Adquiridos' },
+              { id: 'all', label: 'Todos' },
+            ] as const).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setStatusFilter(st.id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  statusFilter === st.id
+                    ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Wishlist Grid */}
+      {/* Wishlist Bento Grid */}
       {filteredItems.length === 0 ? (
         <button
           type="button"
           onClick={openCreateModal}
-          className="w-full rounded-2xl border border-dashed border-border bg-card p-8 text-center hover:border-primary/50 transition-colors"
+          className="bento w-full rounded-2xl border-dashed p-10 text-center hover:border-[var(--accent)] transition-colors space-y-2"
         >
-          <Gift className="h-7 w-7 text-muted-foreground mx-auto mb-2" />
-          <p className="text-sm font-semibold text-foreground">
+          <Gift className="h-7 w-7 text-[var(--text-muted)] mx-auto opacity-60" />
+          <p className="text-sm font-semibold text-[var(--text-main)]">
             Nenhum item corresponde aos filtros atuais
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Adicione um item planejado com valor estimado e link direto.
+          <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug max-w-md mx-auto">
+            Adicione um item planejado com prioridade, valor estimado e link direto.
           </p>
         </button>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
           {filteredItems.map((item) => {
             const safeUrl = formatSafeUrl(item.url);
+            const prioDot = PRIORITY_DOT_COLOR[item.priority];
+
             return (
               <article
                 key={item.id}
-                className={`${SURFACE_CARD} p-4 flex flex-col gap-3 hover:bg-accent/20 ${
-                  item.acquired ? 'border-success/40 opacity-85' : ''
+                className={`bento rounded-2xl p-5 flex flex-col justify-between gap-4 h-auto ${
+                  item.acquired ? 'opacity-80' : ''
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <span>{getCategoryLabel(item.category)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className={`font-semibold ${PRIORITY_STYLE[item.priority]}`}>
-                        Prioridade {WISHLIST_PRIORITY_LABELS[item.priority]}
+                <div className="space-y-3 min-w-0">
+                  {/* Top Metadata: 6px Priority Dot + Category + Edit */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)] min-w-0">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-main)] shrink-0">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: item.acquired ? 'var(--lime)' : prioDot }}
+                          aria-hidden="true"
+                        />
+                        {item.acquired
+                          ? 'Adquirido'
+                          : `Prioridade ${WISHLIST_PRIORITY_LABELS[item.priority]}`}
+                      </span>
+                      <span aria-hidden="true">•</span>
+                      <span className="whitespace-normal break-words">
+                        {getCategoryLabel(item.category)}
                       </span>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      aria-label={`Editar ${item.title}`}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-[var(--text-muted)] hover:border-[var(--card-border)] hover:text-[var(--text-main)] transition-colors shrink-0"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Full Title & Notes */}
+                  <div className="space-y-1.5">
                     <h2
-                      className={`mt-1 text-sm font-semibold leading-snug ${
+                      className={`text-[15px] font-semibold whitespace-normal break-words leading-snug ${
                         item.acquired
-                          ? 'line-through text-muted-foreground'
-                          : 'text-foreground'
+                          ? 'line-through text-[var(--text-muted)]'
+                          : 'text-[var(--text-main)]'
                       }`}
                     >
                       {item.title}
                     </h2>
+
+                    {item.notes && (
+                      <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-relaxed">
+                        {item.notes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Price + Link + Toggle Acquired */}
+                <div className="space-y-3 pt-3 border-t border-[var(--card-border)]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-base font-semibold text-[var(--text-main)] tabular-nums">
+                      {item.estimatedPrice !== undefined
+                        ? formatCurrencyBRL(item.estimatedPrice)
+                        : 'Sem valor'}
+                    </span>
+
+                    {safeUrl && (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] px-2.5 py-1 text-xs font-medium text-[var(--accent)] hover:border-[var(--accent)] transition-colors shrink-0"
+                      >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        <span>Ver link</span>
+                      </a>
+                    )}
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => openEditModal(item)}
-                    aria-label={`Editar ${item.title}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground shrink-0"
+                    onClick={() => toggleWishlistAcquired(item.id)}
+                    style={
+                      item.acquired
+                        ? {
+                            borderColor: 'color-mix(in srgb, var(--lime) 45%, transparent)',
+                            backgroundColor: 'color-mix(in srgb, var(--lime) 12%, transparent)',
+                            color: 'var(--lime)',
+                          }
+                        : undefined
+                    }
+                    className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-xs font-medium border transition-colors min-h-[36px] ${
+                      item.acquired
+                        ? ''
+                        : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)]'
+                    }`}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    {item.acquired ? (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span>Adquirido</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <span>Marcar como Adquirido</span>
+                      </>
+                    )}
                   </button>
                 </div>
-
-                {item.notes && (
-                  <p className="text-xs text-muted-foreground leading-relaxed">{item.notes}</p>
-                )}
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-base font-semibold text-foreground tabular-nums">
-                    {item.estimatedPrice !== undefined
-                      ? formatCurrencyBRL(item.estimatedPrice)
-                      : 'Sem valor'}
-                  </span>
-
-                  {safeUrl && (
-                    <a
-                      href={safeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-primary hover:border-primary/40 transition-colors"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      <span>Ver link</span>
-                    </a>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => toggleWishlistAcquired(item.id)}
-                  className={`w-full flex items-center justify-center gap-1.5 rounded-xl py-2 px-3 text-xs font-medium border transition-colors min-h-[36px] ${
-                    item.acquired
-                      ? 'bg-success-soft border-success/35 text-success hover:bg-success/20'
-                      : 'bg-secondary border-border text-foreground hover:border-primary/40 hover:text-primary'
-                  }`}
-                >
-                  {item.acquired ? (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>Conquistado / Adquirido</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Marcar como Conquistado</span>
-                    </>
-                  )}
-                </button>
               </article>
             );
           })}
@@ -389,7 +469,7 @@ export const WishlistTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -397,7 +477,7 @@ export const WishlistTab: React.FC = () => {
               type="submit"
               form="wishlist-item-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all duration-150 shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
               <span>{editingItem ? 'Salvar Alterações' : 'Adicionar à Lista'}</span>
@@ -430,8 +510,8 @@ export const WishlistTab: React.FC = () => {
                   onClick={() => setFormCategory(cat.id)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors ${
                     formCategory === cat.id
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
                   }`}
                 >
                   {cat.label}
@@ -440,19 +520,19 @@ export const WishlistTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel>Prioridade</FieldLabel>
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
                 {(['high', 'medium', 'low'] as WishlistPriority[]).map((p) => (
                   <button
                     key={p}
                     type="button"
                     onClick={() => setFormPriority(p)}
-                    className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
                       formPriority === p
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                     }`}
                   >
                     {WISHLIST_PRIORITY_LABELS[p]}
@@ -471,7 +551,7 @@ export const WishlistTab: React.FC = () => {
                 value={formPrice}
                 onChange={(e) => setFormPrice(e.target.value)}
                 placeholder="0,00"
-                className="tabular-nums"
+                className="font-mono tabular-nums"
               />
             </div>
           </div>
@@ -495,7 +575,6 @@ export const WishlistTab: React.FC = () => {
               placeholder="Por que isso vale o investimento?"
             />
           </div>
-
         </form>
       </ResponsiveSheet>
     </div>

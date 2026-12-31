@@ -94,7 +94,7 @@ export const CloudSyncSection: React.FC = () => {
   };
 
   return (
-    <div className="pt-4 border-t border-border space-y-3">
+    <div className="space-y-3">
       {/* Header + Live Status Pill */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -316,7 +316,7 @@ export const CloudSyncSection: React.FC = () => {
           <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/60 px-3 py-2 text-[11px] text-muted-foreground">
             <CloudOff className="h-3.5 w-3.5 text-success shrink-0" />
             <span>
-              Totalmente opcional: seu NexusPlanner segue 100% operacional offline em localStorage.
+              Totalmente opcional: o Vertex OS segue 100% operacional offline em localStorage.
             </span>
           </div>
 

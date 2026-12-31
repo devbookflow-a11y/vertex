@@ -21,26 +21,56 @@ import {
   Calendar,
   Settings,
   User,
+  Sparkles,
+  Plus,
+  TrendingUp,
+  TrendingDown,
+  Minus,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import {
   PillarId,
+  addDaysToDateKey,
+  formatDateKeyShortPT,
+  formatHoursMinutes,
   getGoalComputedProgress,
   getHabitCurrentStreak,
+  getResolvedPillarList,
+  getResolvedPillarMeta,
+  getTaskCompletionDates,
+  getTaskEffectiveDateKey,
+  getTimeBlockDurationMinutes,
   getTodayDateKey,
   isHabitScheduledOnDay,
+  isRecurringTask,
+  parseDateKey,
 } from '../../types/planner';
-import { PillarBadge, PillarSideBar } from '../PillarBadge';
 import {
   FieldLabel,
   PillarSelector,
   TactileInput,
 } from '../ui/TactileFormControls';
-import { BalanceMetricsPanel } from '../BalanceMetricsPanel';
 import { ReportExportModal } from '../ReportExportModal';
+import { TaskEditModal } from '../TaskEditModal';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
+const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
+
+function isInRange(dateKey: string | null | undefined, startKey: string, endKey: string): boolean {
+  if (!dateKey) return false;
+  return dateKey >= startKey && dateKey <= endKey;
+}
+
+function computeDelta(current: number, previous: number): {
+  label: string;
+  direction: 'up' | 'down' | 'flat';
+} {
+  if (current === previous) return { label: '0%', direction: 'flat' };
+  if (previous === 0) return { label: `+${current}`, direction: 'up' };
+  const pct = Math.round(((current - previous) / previous) * 100);
+  if (pct > 0) return { label: `+${pct}%`, direction: 'up' };
+  if (pct < 0) return { label: `${pct}%`, direction: 'down' };
+  return { label: '0%', direction: 'flat' };
+}
 
 export const ReviewTab: React.FC = () => {
   const {
@@ -63,8 +93,9 @@ export const ReviewTab: React.FC = () => {
     showToast,
   } = usePlanner();
 
-  // Report export modal state
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [prioritizePillar, setPrioritizePillar] = useState<PillarId | null>(null);
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
 
   // Wizard step state (1..4)
   const [wizardStep, setWizardStep] = useState<number>(1);
@@ -73,6 +104,218 @@ export const ReviewTab: React.FC = () => {
 
   const todayKey = getTodayDateKey();
   const todayDow = new Date().getDay();
+
+  // Rolling 7-day window (current 7d vs previous 7d) for comparative KPIs & SVG Analytics
+  const analytics = useMemo(() => {
+    const curStart = addDaysToDateKey(todayKey, -6);
+    const curEnd = todayKey;
+    const prevStart = addDaysToDateKey(todayKey, -13);
+    const prevEnd = addDaysToDateKey(todayKey, -7);
+
+    const activeTasks = state.tasks.filter((t) => !t.archived);
+
+    const countCompletedTasksInRange = (start: string, end: string) =>
+      activeTasks.reduce(
+        (sum, t) => sum + getTaskCompletionDates(t).filter((d) => isInRange(d, start, end)).length,
+        0
+      );
+
+    const computeExecutedMinutesInRange = (start: string, end: string) => {
+      let mins = 0;
+      for (const t of activeTasks) {
+        const doneCount = getTaskCompletionDates(t).filter((d) => isInRange(d, start, end)).length;
+        if (doneCount > 0) {
+          const base = isRecurringTask(t)
+            ? doneCount * (t.durationMinutes || 0)
+            : t.durationMinutes || 0;
+          mins += Math.max(base, t.focusedMinutes || 0);
+        } else if ((t.focusedMinutes ?? 0) > 0 && isInRange(getTaskEffectiveDateKey(t), start, end)) {
+          mins += t.focusedMinutes || 0;
+        }
+      }
+      for (const block of state.timeBlocks) {
+        const dur = getTimeBlockDurationMinutes(block.startTime, block.endTime);
+        const hits = (block.completedDates ?? []).filter((d) => isInRange(d, start, end)).length;
+        mins += dur * hits;
+      }
+      for (const log of state.workoutLogs) {
+        if (isInRange(log.date, start, end) && typeof log.durationMinutes === 'number' && log.durationMinutes > 0) {
+          mins += log.durationMinutes;
+        }
+      }
+      return mins;
+    };
+
+    const computeHabitsInRange = (start: string, end: string) => {
+      let done = 0;
+      let scheduled = 0;
+      for (let i = 0; i < 7; i++) {
+        const dk = addDaysToDateKey(start, i);
+        if (dk > end) break;
+        const dow = parseDateKey(dk).getDay();
+        for (const h of state.habits) {
+          if (isHabitScheduledOnDay(h, dow)) {
+            scheduled += 1;
+            if (h.completedDates.includes(dk)) done += 1;
+          }
+        }
+      }
+      return {
+        done,
+        scheduled,
+        pct: scheduled > 0 ? Math.round((done / scheduled) * 100) : 0,
+      };
+    };
+
+    const curTasksDone = countCompletedTasksInRange(curStart, curEnd);
+    const prevTasksDone = countCompletedTasksInRange(prevStart, prevEnd);
+    const curHabits = computeHabitsInRange(curStart, curEnd);
+    const prevHabits = computeHabitsInRange(prevStart, prevEnd);
+    const curMinutes = computeExecutedMinutesInRange(curStart, curEnd);
+    const prevMinutes = computeExecutedMinutesInRange(prevStart, prevEnd);
+
+    // 7-day SVG series (oldest -> today)
+    const days7 = Array.from({ length: 7 }, (_, i) => {
+      const dk = addDaysToDateKey(curStart, i);
+      const dObj = parseDateKey(dk);
+      const dow = dObj.getDay();
+      const tasksDone = activeTasks.filter((t) => getTaskCompletionDates(t).includes(dk)).length;
+      const scheduledHabits = state.habits.filter((h) => isHabitScheduledOnDay(h, dow));
+      const habitsDone = scheduledHabits.filter((h) => h.completedDates.includes(dk)).length;
+      const workoutsDone = state.workoutLogs.filter((w) => w.date === dk).length;
+      const totalActivity = tasksDone + habitsDone;
+      return {
+        key: dk,
+        short: WEEKDAY_SHORT[dow],
+        dateLabel: formatDateKeyShortPT(dk),
+        tasksDone,
+        habitsDone,
+        scheduledHabits: scheduledHabits.length,
+        workoutsDone,
+        totalActivity,
+        isToday: dk === todayKey,
+      };
+    });
+
+    const maxDayValue = Math.max(
+      4,
+      ...days7.map((d) => Math.max(d.tasksDone, d.habitsDone, d.totalActivity))
+    );
+
+    // Status distribution for current 7d tasks
+    const tasksInCur7d = activeTasks.filter((t) => {
+      const doneInCur = getTaskCompletionDates(t).some((d) => isInRange(d, curStart, curEnd));
+      if (doneInCur) return true;
+      const eff = t.completed
+        ? (t.completedAt ?? getTaskEffectiveDateKey(t) ?? t.createdAt.slice(0, 10))
+        : getTaskEffectiveDateKey(t);
+      return isInRange(eff, curStart, curEnd);
+    });
+
+    const statusCompleted = tasksInCur7d.filter((t) =>
+      getTaskCompletionDates(t).some((d) => isInRange(d, curStart, curEnd))
+    ).length;
+    const statusFocus = tasksInCur7d.filter(
+      (t) =>
+        !getTaskCompletionDates(t).some((d) => isInRange(d, curStart, curEnd)) && t.isTodayTop3
+    ).length;
+    const statusPending = Math.max(0, tasksInCur7d.length - statusCompleted - statusFocus);
+    const statusTotal = statusCompleted + statusFocus + statusPending;
+
+    // Pillar breakdown for current 7d
+    const blockMinutesByPillar: Record<PillarId, number> = {
+      focus: 0,
+      school: 0,
+      dev: 0,
+      academic: 0,
+      personal: 0,
+    };
+    for (const block of state.timeBlocks) {
+      const dur = getTimeBlockDurationMinutes(block.startTime, block.endTime);
+      const hits = (block.completedDates ?? []).filter((d) => isInRange(d, curStart, curEnd)).length;
+      blockMinutesByPillar[block.pillar] += dur * hits;
+    }
+
+    const rawPillars = getResolvedPillarList(state.settings.customPillars).map((pillar) => {
+      const pillarDoneTasks = activeTasks.filter((t) => t.pillar === pillar.id);
+      const completedCount = pillarDoneTasks.reduce(
+        (sum, t) =>
+          sum + getTaskCompletionDates(t).filter((d) => isInRange(d, curStart, curEnd)).length,
+        0
+      );
+      const taskMinutes = pillarDoneTasks.reduce((sum, t) => {
+        const hits = getTaskCompletionDates(t).filter((d) => isInRange(d, curStart, curEnd)).length;
+        if (hits === 0) return sum;
+        const base = isRecurringTask(t)
+          ? hits * (t.durationMinutes || 0)
+          : t.durationMinutes || 0;
+        return sum + Math.max(base, t.focusedMinutes || 0);
+      }, 0);
+      const investedMinutes = taskMinutes + blockMinutesByPillar[pillar.id];
+      return { pillar, completedCount, investedMinutes };
+    });
+
+    const totalPillarMinutes = rawPillars.reduce((s, r) => s + r.investedMinutes, 0);
+    const totalPillarCount = rawPillars.reduce((s, r) => s + r.completedCount, 0);
+
+    const pillarRows = rawPillars.map((row) => {
+      const sharePct =
+        totalPillarMinutes > 0
+          ? Math.round((row.investedMinutes / totalPillarMinutes) * 100)
+          : totalPillarCount > 0
+            ? Math.round((row.completedCount / totalPillarCount) * 100)
+            : 0;
+      return { ...row, sharePct };
+    });
+
+    const hasPillarActivity = totalPillarMinutes > 0 || totalPillarCount > 0;
+    const strongestPillar = hasPillarActivity
+      ? [...pillarRows].sort(
+          (a, b) => b.investedMinutes - a.investedMinutes || b.completedCount - a.completedCount
+        )[0]
+      : null;
+    const blindSpotPillars = hasPillarActivity
+      ? pillarRows.filter((r) => r.completedCount === 0 && r.investedMinutes === 0)
+      : [];
+
+    // Top habit streak
+    const bestHabit = state.habits.reduce<{ title: string; streak: number } | null>((best, h) => {
+      const st = getHabitCurrentStreak(h, todayKey);
+      if (!best || st > best.streak) return { title: h.title, streak: st };
+      return best;
+    }, null);
+
+    return {
+      curTasksDone,
+      prevTasksDone,
+      tasksDelta: computeDelta(curTasksDone, prevTasksDone),
+      curHabits,
+      prevHabits,
+      habitsDelta: computeDelta(curHabits.done, prevHabits.done),
+      curMinutes,
+      prevMinutes,
+      minutesDelta: computeDelta(curMinutes, prevMinutes),
+      days7,
+      maxDayValue,
+      activeDaysCount: days7.filter((d) => d.totalActivity > 0 || d.workoutsDone > 0).length,
+      statusCompleted,
+      statusFocus,
+      statusPending,
+      statusTotal,
+      pillarRows,
+      hasPillarActivity,
+      strongestPillar,
+      blindSpotPillars,
+      bestHabit,
+    };
+  }, [
+    state.tasks,
+    state.timeBlocks,
+    state.habits,
+    state.workoutLogs,
+    state.settings.customPillars,
+    todayKey,
+  ]);
 
   const pendingTasks = useMemo(
     () => state.tasks.filter((t) => !t.archived && !t.completed),
@@ -155,56 +398,630 @@ export const ReviewTab: React.FC = () => {
   ];
 
   const currentStepMeta = WIZARD_STEPS[wizardStep - 1];
+  const inspectedDay =
+    analytics.days7.find((d) => d.key === selectedDayKey) ??
+    analytics.days7[analytics.days7.length - 1];
+
+  // SVG Donut geometry
+  const donutRadius = 48;
+  const donutCirc = 2 * Math.PI * donutRadius;
+  const safeTotal = Math.max(analytics.statusTotal, 1);
+  const completedArc = (analytics.statusCompleted / safeTotal) * donutCirc;
+  const focusArc = (analytics.statusFocus / safeTotal) * donutCirc;
+  const pendingArc = (analytics.statusPending / safeTotal) * donutCirc;
+
+  const primaryBlindSpot = analytics.blindSpotPillars[0]?.pillar ?? null;
+
+  const renderDeltaBadge = (delta: { label: string; direction: 'up' | 'down' | 'flat' }) => {
+    const color =
+      delta.direction === 'up'
+        ? 'var(--lime)'
+        : delta.direction === 'down'
+          ? 'var(--coral)'
+          : 'var(--text-muted)';
+    const Icon =
+      delta.direction === 'up'
+        ? TrendingUp
+        : delta.direction === 'down'
+          ? TrendingDown
+          : Minus;
+    return (
+      <span
+        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums shrink-0"
+        style={{ color }}
+      >
+        <Icon className="h-3 w-3 shrink-0" />
+        <span>{delta.label}</span>
+      </span>
+    );
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Executive Report Export Bar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-card px-4 py-3">
-        <div className="min-w-0">
-          <p className="text-xs sm:text-sm font-semibold text-foreground">
-            Revisão Executiva & Evolução
+    <div className="space-y-6">
+      {/* Header Row */}
+      <header className="no-print flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
+            REVISÃO & ANALYTICS
           </p>
-          <p className="text-[11px] text-muted-foreground">
-            Consolide suas entregas da semana ou mês em Markdown ou PDF
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-tight">
+            Revisão & Analytics
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Comparativo dos últimos 7 dias vs semana anterior, equilíbrio de pilares e ritual semanal.
           </p>
         </div>
+
         <button
           type="button"
           onClick={() => setReportModalOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors whitespace-nowrap min-h-[36px]"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[38px] shrink-0"
         >
-          <FileText className="h-3.5 w-3.5" />
+          <FileText className="h-3.5 w-3.5 shrink-0" />
           <span>Exportar Relatório</span>
         </button>
-      </div>
+      </header>
 
-      {/* Row 0: Painel Leve de Métricas e Balanço de Pilares */}
-      <BalanceMetricsPanel />
+      {/* Row 1: Comparative KPIs Bento Strip (7d vs previous 7d) */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Entregas (7d)
+            </span>
+            {renderDeltaBadge(analytics.tasksDelta)}
+          </div>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {analytics.curTasksDone}
+          </p>
+          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+            ant.: {analytics.prevTasksDone} tarefas
+          </p>
+        </div>
 
-      {/* Row 1: Quick Inbox Triage + Weekly Review Wizard */}
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Hábitos (7d)
+            </span>
+            {renderDeltaBadge(analytics.habitsDelta)}
+          </div>
+          <p
+            className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums"
+            style={{
+              color: analytics.curHabits.pct >= 70 ? 'var(--lime)' : 'var(--text-main)',
+            }}
+          >
+            {analytics.curHabits.pct}%
+          </p>
+          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+            {analytics.curHabits.done}/{analytics.curHabits.scheduled} (ant.:{' '}
+            {analytics.prevHabits.done})
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Foco Executado
+            </span>
+            {renderDeltaBadge(analytics.minutesDelta)}
+          </div>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {formatHoursMinutes(analytics.curMinutes)}
+          </p>
+          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+            ant.: {formatHoursMinutes(analytics.prevMinutes)}
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Metas Ativas
+            </span>
+            <span
+              className="font-mono text-[11px] font-semibold tabular-nums"
+              style={{
+                color: state.inbox.length === 0 ? 'var(--lime)' : 'var(--coral)',
+              }}
+            >
+              Inbox {state.inbox.length}
+            </span>
+          </div>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {activeGoalsSummary.avgProgress}%
+          </p>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${activeGoalsSummary.avgProgress}%`,
+                backgroundColor:
+                  activeGoalsSummary.avgProgress >= 80 ? 'var(--lime)' : 'var(--accent)',
+              }}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Row 2: Responsive SVG Charts Bento Grid */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* SVG Chart 1: 7-Day Cadence Grouped Bar Chart with Hatch Pattern */}
+        <div className="lg:col-span-7 bento rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                Ritmo dos Últimos 7 Dias
+              </h2>
+              <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug mt-0.5">
+                Entregas concluídas e hábitos cumpridos por dia ({analytics.activeDaysCount}/7 dias
+                ativos)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)] shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+                <span>Tarefas</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--lime)' }}
+                />
+                <span>Hábitos</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm border border-[var(--card-border)] hatch-cell shrink-0" />
+                <span>Sem registro</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Responsive SVG Chart */}
+          <div className="w-full">
+            <svg
+              viewBox="0 0 560 205"
+              className="w-full h-auto overflow-visible"
+              role="img"
+              aria-label="Gráfico dos últimos 7 dias comparando tarefas concluídas e hábitos cumpridos"
+            >
+              <defs>
+                <pattern
+                  id="vertex-review-hatch"
+                  width="8"
+                  height="8"
+                  patternTransform="rotate(45 0 0)"
+                  patternUnits="userSpaceOnUse"
+                >
+                  <line
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="8"
+                    stroke="var(--card-border)"
+                    strokeWidth="2"
+                  />
+                </pattern>
+              </defs>
+
+              {/* Subtle horizontal reference gridlines */}
+              {[0, 0.5, 1].map((ratio) => {
+                const y = 152 - ratio * 124;
+                const val = Math.round(ratio * analytics.maxDayValue);
+                return (
+                  <g key={ratio}>
+                    <line
+                      x1="28"
+                      y1={y}
+                      x2="552"
+                      y2={y}
+                      stroke="var(--card-border)"
+                      strokeDasharray={ratio === 0 ? undefined : '3 4'}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x="20"
+                      y={y + 3}
+                      textAnchor="end"
+                      fill="var(--text-muted)"
+                      fontSize="10"
+                      fontFamily="var(--font-mono, monospace)"
+                    >
+                      {val}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* 7-Day Bars */}
+              {analytics.days7.map((day, idx) => {
+                const slotWidth = 524 / 7;
+                const cx = 28 + slotWidth * idx + slotWidth / 2;
+                const barW = 16;
+                const gap = 4;
+                const maxH = 124;
+                const baselineY = 152;
+
+                const taskH =
+                  day.tasksDone > 0
+                    ? Math.max(8, (day.tasksDone / analytics.maxDayValue) * maxH)
+                    : 0;
+                const habitH =
+                  day.habitsDone > 0
+                    ? Math.max(8, (day.habitsDone / analytics.maxDayValue) * maxH)
+                    : 0;
+                const isSelected = inspectedDay?.key === day.key;
+
+                return (
+                  <g
+                    key={day.key}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setSelectedDayKey(day.key)}
+                    onClick={() => setSelectedDayKey(day.key)}
+                  >
+                    {/* Subtle column selection backdrop */}
+                    {isSelected && (
+                      <rect
+                        x={cx - 26}
+                        y={18}
+                        width={52}
+                        height={140}
+                        rx={10}
+                        fill="var(--accent-tint)"
+                        opacity={0.45}
+                      />
+                    )}
+
+                    {day.totalActivity === 0 ? (
+                      <rect
+                        x={cx - 18}
+                        y={baselineY - 26}
+                        width={36}
+                        height={26}
+                        rx={6}
+                        fill="url(#vertex-review-hatch)"
+                        stroke="var(--card-border)"
+                        strokeWidth="1"
+                      />
+                    ) : (
+                      <>
+                        {/* Tasks Bar (var(--accent)) */}
+                        <rect
+                          x={cx - barW - gap / 2}
+                          y={day.tasksDone > 0 ? baselineY - taskH : baselineY - 6}
+                          width={barW}
+                          height={day.tasksDone > 0 ? taskH : 6}
+                          rx={5}
+                          fill={
+                            day.tasksDone > 0 ? 'var(--accent)' : 'url(#vertex-review-hatch)'
+                          }
+                          stroke={day.tasksDone > 0 ? 'none' : 'var(--card-border)'}
+                        />
+                        {/* Habits Bar (var(--lime)) */}
+                        <rect
+                          x={cx + gap / 2}
+                          y={day.habitsDone > 0 ? baselineY - habitH : baselineY - 6}
+                          width={barW}
+                          height={day.habitsDone > 0 ? habitH : 6}
+                          rx={5}
+                          fill={
+                            day.habitsDone > 0 ? 'var(--lime)' : 'url(#vertex-review-hatch)'
+                          }
+                          stroke={day.habitsDone > 0 ? 'none' : 'var(--card-border)'}
+                        />
+                        {/* Top total indicator */}
+                        <text
+                          x={cx}
+                          y={baselineY - Math.max(taskH, habitH) - 6}
+                          textAnchor="middle"
+                          fill="var(--text-main)"
+                          fontSize="10"
+                          fontWeight="600"
+                          fontFamily="var(--font-mono, monospace)"
+                        >
+                          {day.totalActivity}
+                        </text>
+                      </>
+                    )}
+
+                    {/* Weekday + Date Labels */}
+                    <text
+                      x={cx}
+                      y={173}
+                      textAnchor="middle"
+                      fill={day.isToday ? 'var(--accent)' : 'var(--text-main)'}
+                      fontSize="11"
+                      fontWeight={day.isToday ? '700' : '500'}
+                    >
+                      {day.short}
+                    </text>
+                    <text
+                      x={cx}
+                      y={189}
+                      textAnchor="middle"
+                      fill="var(--text-muted)"
+                      fontSize="9.5"
+                      fontFamily="var(--font-mono, monospace)"
+                    >
+                      {day.dateLabel}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+
+          {/* Selected Day Hairline Detail Bar */}
+          {inspectedDay && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--card-border)] text-xs">
+              <span className="font-medium text-[var(--text-main)]">
+                {inspectedDay.short} •{' '}
+                <span className="font-mono text-[var(--text-muted)] tabular-nums">
+                  {inspectedDay.dateLabel}
+                </span>
+              </span>
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+                <span style={{ color: 'var(--accent)' }}>
+                  {inspectedDay.tasksDone} tarefas
+                </span>
+                <span style={{ color: 'var(--lime)' }}>
+                  {inspectedDay.habitsDone}/{inspectedDay.scheduledHabits} hábitos
+                </span>
+                <span className="text-[var(--text-muted)]">
+                  {inspectedDay.workoutsDone}{' '}
+                  {inspectedDay.workoutsDone === 1 ? 'treino' : 'treinos'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* SVG Chart 2: Delivery Status Donut + Pillar Distribution */}
+        <div className="lg:col-span-5 bento rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
+                Status & Equilíbrio (7d)
+              </h2>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5 whitespace-normal break-words leading-snug">
+                Distribuição de entregas e alocação por pilar
+              </p>
+            </div>
+            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+              {analytics.statusTotal} itens
+            </span>
+          </div>
+
+          {/* Responsive SVG Donut + Legend */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-5 py-1">
+            <div className="relative h-[124px] w-[124px] shrink-0 mx-auto sm:mx-0">
+              <svg viewBox="0 0 124 124" className="h-full w-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="62"
+                  cy="62"
+                  r={donutRadius}
+                  fill="none"
+                  stroke="var(--card-border)"
+                  strokeWidth="11"
+                />
+                {analytics.statusTotal > 0 && (
+                  <>
+                    {analytics.statusCompleted > 0 && (
+                      <circle
+                        cx="62"
+                        cy="62"
+                        r={donutRadius}
+                        fill="none"
+                        stroke="var(--lime)"
+                        strokeWidth="11"
+                        strokeDasharray={`${Math.max(completedArc - 2, 2)} ${donutCirc}`}
+                        strokeDashoffset={0}
+                        strokeLinecap="round"
+                      />
+                    )}
+                    {analytics.statusFocus > 0 && (
+                      <circle
+                        cx="62"
+                        cy="62"
+                        r={donutRadius}
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="11"
+                        strokeDasharray={`${Math.max(focusArc - 2, 2)} ${donutCirc}`}
+                        strokeDashoffset={-completedArc}
+                        strokeLinecap="round"
+                      />
+                    )}
+                    {analytics.statusPending > 0 && (
+                      <circle
+                        cx="62"
+                        cy="62"
+                        r={donutRadius}
+                        fill="none"
+                        stroke="var(--coral)"
+                        strokeWidth="11"
+                        strokeDasharray={`${Math.max(pendingArc - 2, 2)} ${donutCirc}`}
+                        strokeDashoffset={-(completedArc + focusArc)}
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </>
+                )}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="font-mono text-2xl font-semibold text-[var(--text-main)] tabular-nums leading-none">
+                  {analytics.statusTotal > 0
+                    ? `${Math.round((analytics.statusCompleted / analytics.statusTotal) * 100)}%`
+                    : '0%'}
+                </span>
+                <span className="text-[10px] text-[var(--text-muted)] mt-1">concluído</span>
+              </div>
+            </div>
+
+            <div className="flex-1 min-w-[140px] divide-y divide-[var(--card-border)]">
+              {[
+                { label: 'Concluídas', count: analytics.statusCompleted, color: 'var(--lime)' },
+                { label: 'Em Foco', count: analytics.statusFocus, color: 'var(--accent)' },
+                { label: 'Pendentes', count: analytics.statusPending, color: 'var(--coral)' },
+              ].map((seg) => (
+                <div
+                  key={seg.label}
+                  className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
+                >
+                  <span className="inline-flex items-center gap-2 text-[var(--text-muted)]">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: seg.color }}
+                    />
+                    <span>{seg.label}</span>
+                  </span>
+                  <span className="font-mono font-semibold text-[var(--text-main)] tabular-nums">
+                    {seg.count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Pillar Share Bars */}
+          <div className="pt-3 border-t border-[var(--card-border)] space-y-2.5">
+            {analytics.pillarRows.map(({ pillar, completedCount, investedMinutes, sharePct }) => (
+              <div key={pillar.id} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-main)] min-w-0 flex-1">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: pillar.hex }}
+                    />
+                    <span className="whitespace-normal break-words leading-snug">
+                      {pillar.shortLabel}
+                    </span>
+                  </span>
+                  <span className="font-mono text-[var(--text-muted)] tabular-nums shrink-0">
+                    {completedCount} • {formatHoursMinutes(investedMinutes)} • {sharePct}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${sharePct > 0 ? Math.max(sharePct, 4) : 0}%`,
+                      backgroundColor: pillar.id === 'focus' ? 'var(--accent)' : pillar.hex,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Row 3: Weekly Summary & Data-Driven Insights Block */}
+      <section className="bento rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[var(--accent)] shrink-0" />
+            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
+              Resumo & Insights Semanais
+            </h2>
+          </div>
+          {primaryBlindSpot && (
+            <button
+              type="button"
+              onClick={() => setPrioritizePillar(primaryBlindSpot.id)}
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--card-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Priorizar {primaryBlindSpot.shortLabel}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor:
+                    analytics.tasksDelta.direction === 'down' ? 'var(--coral)' : 'var(--lime)',
+                }}
+              />
+              <span>Tendência de Entregas</span>
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--text-main)] whitespace-normal break-words leading-relaxed">
+              Você concluiu{' '}
+              <strong className="font-mono">{analytics.curTasksDone}</strong> tarefas e manteve{' '}
+              <strong className="font-mono">{analytics.curHabits.pct}%</strong> de aderência nos
+              hábitos nos últimos 7 dias ({analytics.tasksDelta.label} vs semana anterior).
+            </p>
+          </div>
+
+          <div className="space-y-1.5 md:border-l md:border-[var(--card-border)] md:pl-4">
+            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: 'var(--accent)' }}
+              />
+              <span>Equilíbrio de Pilares</span>
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--text-main)] whitespace-normal break-words leading-relaxed">
+              {analytics.strongestPillar
+                ? `Maior concentração em ${analytics.strongestPillar.pillar.label} (${analytics.strongestPillar.sharePct}%).`
+                : 'Conclua suas primeiras tarefas ou blocos para medir a distribuição por pilar.'}{' '}
+              {primaryBlindSpot
+                ? `Ponto de atenção: ${primaryBlindSpot.label} ainda está sem registro nesta semana.`
+                : ''}
+            </p>
+          </div>
+
+          <div className="space-y-1.5 md:border-l md:border-[var(--card-border)] md:pl-4">
+            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              <span
+                className="h-1.5 w-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: state.inbox.length === 0 ? 'var(--lime)' : 'var(--coral)',
+                }}
+              />
+              <span>Foco & Consistência</span>
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--text-main)] whitespace-normal break-words leading-relaxed">
+              {analytics.bestHabit && analytics.bestHabit.streak > 0
+                ? `Maior sequência ativa: ${analytics.bestHabit.title} (${analytics.bestHabit.streak}d). `
+                : ''}
+              {state.inbox.length === 0
+                ? 'Caixa de Entrada zerada e sob controle.'
+                : `Você tem ${state.inbox.length} ${state.inbox.length === 1 ? 'item' : 'itens'} aguardando triagem na Inbox.`}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Row 4: Quick Inbox Triage + Guided Weekly Review Wizard */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Section 1: Caixa de Entrada (Triagem Rápida) */}
-        <section
-          aria-labelledby="inbox-heading"
-          className={`lg:col-span-5 ${SURFACE_CARD} p-4 sm:p-5`}
-        >
-          <div className="flex items-center justify-between gap-2 mb-3.5">
-            <div className="flex items-center gap-2">
-              <InboxIcon className="h-4 w-4 text-primary" />
-              <h1
+        {/* Caixa de Entrada */}
+        <section aria-labelledby="inbox-heading" className="lg:col-span-5 bento rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[var(--card-border)]">
+            <div className="flex items-center gap-2 min-w-0">
+              <InboxIcon className="h-4 w-4 text-[var(--accent)] shrink-0" />
+              <h2
                 id="inbox-heading"
-                className="text-base font-semibold tracking-tight text-foreground"
+                className="text-base font-semibold tracking-tight text-[var(--text-main)]"
               >
                 Caixa de Entrada
-              </h1>
-              <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-                {state.inbox.length}
+              </h2>
+              <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                ({state.inbox.length})
               </span>
             </div>
             <button
               type="button"
               onClick={() => navigateTo('notes')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline shrink-0"
             >
               <span>Anotações</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -215,97 +1032,104 @@ export const ReviewTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuickCaptureOpen(true)}
-              className="w-full rounded-lg border border-dashed border-border bg-muted/30 p-6 text-center hover:border-primary/50 transition-colors"
+              className="mt-4 w-full rounded-xl border border-dashed border-[var(--card-border)] p-6 text-center hover:border-[var(--accent)] transition-colors"
             >
-              <CheckCircle2 className="h-6 w-6 text-success mx-auto mb-2" />
-              <p className="text-sm font-semibold text-foreground">Inbox zerada!</p>
-              <p className="text-xs text-muted-foreground mt-1">
+              <CheckCircle2
+                className="h-6 w-6 mx-auto mb-2"
+                style={{ color: 'var(--lime)' }}
+              />
+              <p className="text-sm font-semibold text-[var(--text-main)]">Inbox zerada!</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1 whitespace-normal break-words leading-snug">
                 Clique aqui ou pressione N / ⌘K para capturar uma nova ideia.
               </p>
             </button>
           ) : (
-            <div className="space-y-2.5">
-              {state.inbox.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-border bg-secondary/55 p-3.5 space-y-2.5 hover:bg-accent/40 transition-colors"
-                >
-                  <div className="flex items-start gap-2.5">
-                    {item.pillar && <PillarSideBar pillar={item.pillar} />}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground leading-snug">
+            <div className="divide-y divide-[var(--card-border)]">
+              {state.inbox.map((item) => {
+                const pillar = item.pillar
+                  ? getResolvedPillarMeta(item.pillar, state.settings.customPillars)
+                  : null;
+                return (
+                  <div key={item.id} className="py-3.5 space-y-2.5">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-[var(--text-main)] whitespace-normal break-words leading-snug">
                         {item.text}
                       </p>
-                      <div className="mt-1.5 flex items-center gap-2">
-                        {item.pillar ? (
-                          <PillarBadge pillar={item.pillar} compact />
+                      <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                        {pillar ? (
+                          <>
+                            <span
+                              className="h-1.5 w-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: pillar.hex }}
+                            />
+                            <span>{pillar.shortLabel}</span>
+                          </>
                         ) : (
-                          <span className="text-[11px] text-muted-foreground">Sem categoria</span>
+                          <span>Sem categoria</span>
                         )}
                       </div>
                     </div>
-                  </div>
 
-                  {/* 1-Tap Triage Actions */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-border">
-                    <button
-                      type="button"
-                      onClick={() => convertInboxToTask(item.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 rounded-md bg-card border border-border px-2 py-1.5 text-xs font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors whitespace-nowrap"
-                    >
-                      <CalendarPlus className="h-3.5 w-3.5 text-primary" />
-                      <span>Tarefa</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => convertInboxToProject(item.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 rounded-md bg-card border border-border px-2 py-1.5 text-xs font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors whitespace-nowrap"
-                    >
-                      <FolderPlus className="h-3.5 w-3.5 text-primary" />
-                      <span>Projeto</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => convertInboxToNote(item.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 rounded-md bg-card border border-border px-2 py-1.5 text-xs font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors whitespace-nowrap"
-                    >
-                      <FileText className="h-3.5 w-3.5 text-primary" />
-                      <span>Nota</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteInboxItem(item.id)}
-                      aria-label="Descartar item da inbox"
-                      className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => convertInboxToTask(item.id)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--card-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                        <span>Tarefa</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => convertInboxToProject(item.id)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--card-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                      >
+                        <FolderPlus className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                        <span>Projeto</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => convertInboxToNote(item.id)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--card-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                        <span>Nota</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteInboxItem(item.id)}
+                        aria-label="Descartar item da inbox"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--coral)] hover:border-[var(--coral)]/40 transition-colors shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
 
-        {/* Section 2: Wizard de Revisão Semanal */}
+        {/* Guided Weekly Review Wizard */}
         <section
           aria-labelledby="wizard-heading"
-          className={`lg:col-span-7 ${SURFACE_CARD} p-4 sm:p-5`}
+          className="lg:col-span-7 bento rounded-2xl p-5 space-y-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[var(--card-border)]">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h2
                   id="wizard-heading"
-                  className="text-base font-semibold tracking-tight text-foreground"
+                  className="text-base font-semibold tracking-tight text-[var(--text-main)]"
                 >
                   Revisão Semanal Guiada
                 </h2>
-                <span className="rounded-md bg-[var(--primary-soft)] px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[var(--accent)] tabular-nums">
                   {completedWizardSteps}/4
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-[var(--text-muted)] mt-0.5 whitespace-normal break-words leading-snug">
                 Ritual de 10 minutos para descomprimir e recalibrar a semana
               </p>
             </div>
@@ -316,15 +1140,15 @@ export const ReviewTab: React.FC = () => {
                 setWizardStep(1);
                 showToast('Checklist da revisão reiniciado.');
               }}
-              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reiniciar</span>
             </button>
           </div>
 
-          {/* 4-Step Indicator Tabs */}
-          <div className="grid grid-cols-4 gap-1.5 mb-4">
+          {/* 4-Step Selector */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {WIZARD_STEPS.map((s) => {
               const isDone = state.weeklyReview[s.key];
               const isActive = wizardStep === s.num;
@@ -333,25 +1157,37 @@ export const ReviewTab: React.FC = () => {
                   key={s.num}
                   type="button"
                   onClick={() => setWizardStep(s.num)}
-                  className={`rounded-xl border p-2.5 text-left transition-colors ${
-                    isActive
-                      ? 'border-primary/50 bg-[var(--primary-soft)]'
+                  className="rounded-xl border p-2.5 text-left transition-colors"
+                  style={{
+                    borderColor: isActive
+                      ? 'var(--accent)'
                       : isDone
-                        ? 'border-success/35 bg-success-soft'
-                        : 'border-border bg-secondary/55 hover:bg-accent/50'
-                  }`}
+                        ? 'var(--lime)'
+                        : 'var(--card-border)',
+                    backgroundColor: isActive ? 'var(--accent-tint)' : 'transparent',
+                  }}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-1">
                     <span
-                      className={`text-[11px] font-semibold tabular-nums ${
-                        isActive ? 'text-primary' : 'text-foreground'
-                      }`}
+                      className="font-mono text-[11px] font-semibold tabular-nums"
+                      style={{
+                        color: isActive
+                          ? 'var(--accent)'
+                          : isDone
+                            ? 'var(--lime)'
+                            : 'var(--text-main)',
+                      }}
                     >
-                      Passo {s.num}
+                      0{s.num}
                     </span>
-                    {isDone && <CheckCircle2 className="h-3.5 w-3.5 text-success" />}
+                    {isDone && (
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: 'var(--lime)' }}
+                      />
+                    )}
                   </div>
-                  <span className="mt-0.5 block text-[11px] text-muted-foreground truncate">
+                  <span className="mt-1 block text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug">
                     {s.title}
                   </span>
                 </button>
@@ -359,25 +1195,29 @@ export const ReviewTab: React.FC = () => {
             })}
           </div>
 
-          {/* Active Wizard Step Body */}
-          <div className="rounded-xl border border-border bg-secondary/60 p-4 space-y-3.5">
+          {/* Active Step Body */}
+          <div className="pt-3 border-t border-[var(--card-border)] space-y-3.5">
             <div>
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 Passo {currentStepMeta.num}: {currentStepMeta.title}
               </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">{currentStepMeta.subtitle}</p>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5 whitespace-normal break-words leading-snug">
+                {currentStepMeta.subtitle}
+              </p>
             </div>
 
             {wizardStep === 1 && (
-              <div className="space-y-2.5">
+              <div>
                 {state.inbox.length === 0 ? (
-                  <p className="text-xs font-medium text-success">
+                  <p className="text-xs font-medium" style={{ color: 'var(--lime)' }}>
                     Sua Caixa de Entrada está limpa (0 itens pendentes). Pronto para avançar!
                   </p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-relaxed">
                     Você ainda tem{' '}
-                    <strong className="text-foreground tabular-nums">{state.inbox.length}</strong>{' '}
+                    <strong className="font-mono text-[var(--text-main)] tabular-nums">
+                      {state.inbox.length}
+                    </strong>{' '}
                     {state.inbox.length === 1 ? 'item' : 'itens'} na Caixa de Entrada ao lado.
                     Converta cada item em Tarefa, Projeto, Nota ou descarte.
                   </p>
@@ -386,95 +1226,108 @@ export const ReviewTab: React.FC = () => {
             )}
 
             {wizardStep === 2 && (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <div className="max-h-60 overflow-y-auto pr-1">
                 {pendingTasks.length === 0 ? (
-                  <p className="text-xs font-medium text-success">
+                  <p className="text-xs font-medium" style={{ color: 'var(--lime)' }}>
                     Nenhuma tarefa pendente acumulada.
                   </p>
                 ) : (
-                  pendingTasks.map((task) => (
-                    <div
-                      key={task.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-foreground truncate">{task.title}</p>
-                        <div className="mt-1">
-                          <PillarBadge pillar={task.pillar} compact />
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {!task.isTodayTop3 && (
-                          <button
-                            type="button"
-                            onClick={() => promoteTaskToToday(task.id)}
-                            title="Promover para Top 3 de Hoje"
-                            className="flex h-8 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[11px] font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors"
-                          >
-                            <ArrowUpRight className="h-3 w-3" />
-                            <span>Hoje</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => archiveTask(task.id)}
-                          title="Arquivar tarefa"
-                          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-destructive transition-colors"
+                  <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
+                    {pendingTasks.map((task) => {
+                      const pillar = getResolvedPillarMeta(
+                        task.pillar,
+                        state.settings.customPillars
+                      );
+                      return (
+                        <div
+                          key={task.id}
+                          className="flex items-center justify-between gap-2 py-2.5"
                         >
-                          <Archive className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="text-xs sm:text-sm font-medium text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                              {task.title}
+                            </p>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: pillar.hex }}
+                              />
+                              <span>{pillar.shortLabel}</span>
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!task.isTodayTop3 && (
+                              <button
+                                type="button"
+                                onClick={() => promoteTaskToToday(task.id)}
+                                title="Promover para Top 3 de Hoje"
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--card-border)] px-2.5 text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                              >
+                                <ArrowUpRight className="h-3 w-3" />
+                                <span>Hoje</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => archiveTask(task.id)}
+                              title="Arquivar tarefa"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--coral)] transition-colors"
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             )}
 
             {wizardStep === 3 && (
-              <div className="space-y-2.5">
+              <div>
                 {focusProjects.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-[var(--text-muted)]">
                     Nenhum projeto na coluna Em Foco. Ative até 3 na aba Projetos.
                   </p>
                 ) : (
-                  focusProjects.map((proj) => (
-                    <div
-                      key={proj.id}
-                      className="rounded-lg border border-border bg-card p-3.5 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-foreground truncate">
-                          {proj.title}
-                        </span>
-                        <span className="text-xs font-semibold text-primary tabular-nums">
-                          {proj.progress}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={proj.progress}
-                        onChange={(e) =>
-                          updateProject(proj.id, { progress: Number(e.target.value) })
-                        }
-                        aria-label={`Progresso de ${proj.title}`}
-                        className="w-full accent-[var(--primary)] cursor-pointer"
-                      />
-                      <div>
-                        <FieldLabel>Próximo Passo Concreto</FieldLabel>
-                        <TactileInput
-                          type="text"
-                          value={proj.nextAction}
+                  <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
+                    {focusProjects.map((proj) => (
+                      <div key={proj.id} className="py-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs sm:text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug flex-1 min-w-0">
+                            {proj.title}
+                          </span>
+                          <span className="font-mono text-xs font-semibold text-[var(--accent)] tabular-nums shrink-0">
+                            {proj.progress}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={proj.progress}
                           onChange={(e) =>
-                            updateProject(proj.id, { nextAction: e.target.value })
+                            updateProject(proj.id, { progress: Number(e.target.value) })
                           }
-                          className="py-2 text-xs"
+                          aria-label={`Progresso de ${proj.title}`}
+                          className="w-full accent-[var(--accent)] cursor-pointer"
                         />
+                        <div>
+                          <FieldLabel>Próximo Passo Concreto</FieldLabel>
+                          <TactileInput
+                            type="text"
+                            value={proj.nextAction}
+                            onChange={(e) =>
+                              updateProject(proj.id, { nextAction: e.target.value })
+                            }
+                            className="py-2 text-xs"
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -497,7 +1350,7 @@ export const ReviewTab: React.FC = () => {
                   <button
                     type="submit"
                     disabled={!nextWeekTitle.trim()}
-                    className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground shadow-xs hover:opacity-90 disabled:opacity-40 transition-opacity"
+                    className="rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-opacity"
                   >
                     + Adicionar
                   </button>
@@ -505,8 +1358,8 @@ export const ReviewTab: React.FC = () => {
               </form>
             )}
 
-            {/* Wizard Step Footer Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
+            {/* Wizard Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--card-border)]">
               <button
                 type="button"
                 onClick={() =>
@@ -514,13 +1367,22 @@ export const ReviewTab: React.FC = () => {
                     [currentStepMeta.key]: !state.weeklyReview[currentStepMeta.key],
                   })
                 }
-                className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-all duration-150 ${
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all border"
+                style={
                   state.weeklyReview[currentStepMeta.key]
-                    ? 'bg-success-soft text-success border border-success/35'
-                    : 'bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover'
-                }`}
+                    ? {
+                        borderColor: 'var(--lime)',
+                        color: 'var(--lime)',
+                        backgroundColor: 'transparent',
+                      }
+                    : {
+                        borderColor: 'var(--accent)',
+                        backgroundColor: 'var(--accent)',
+                        color: '#ffffff',
+                      }
+                }
               >
-                <CheckCircle2 className="h-4 w-4" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>
                   {state.weeklyReview[currentStepMeta.key]
                     ? 'Etapa concluída'
@@ -533,7 +1395,7 @@ export const ReviewTab: React.FC = () => {
                   type="button"
                   disabled={wizardStep === 1}
                   onClick={() => setWizardStep((s) => Math.max(1, s - 1))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-accent disabled:opacity-30 transition-colors"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-main)] hover:border-[var(--card-hover)] disabled:opacity-30 transition-colors"
                   aria-label="Passo anterior"
                 >
                   <ChevronLeft className="h-4 w-4" />
@@ -542,7 +1404,7 @@ export const ReviewTab: React.FC = () => {
                   type="button"
                   disabled={wizardStep === 4}
                   onClick={() => setWizardStep((s) => Math.min(4, s + 1))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-accent disabled:opacity-30 transition-colors"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-main)] hover:border-[var(--card-hover)] disabled:opacity-30 transition-colors"
                   aria-label="Próximo passo"
                 >
                   <ChevronRight className="h-4 w-4" />
@@ -553,135 +1415,147 @@ export const ReviewTab: React.FC = () => {
         </section>
       </div>
 
-      {/* Row 2: Life OS Modules Pulse + Data Portability & Theme Settings */}
+      {/* Row 5: Life OS Pulse + Portability & System */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Pulso de Hábitos, Rotinas & Visão */}
+        {/* Pulso do Life OS */}
         <section
           aria-labelledby="lifeos-pulse-heading"
-          className={`lg:col-span-7 ${SURFACE_CARD} p-4 sm:p-5 space-y-4`}
+          className="lg:col-span-7 bento rounded-2xl p-5 space-y-4"
         >
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2
-                id="lifeos-pulse-heading"
-                className="text-base font-semibold tracking-tight text-foreground"
-              >
-                Pulso do Life OS
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Resumo rápido de hábitos de hoje, fluxos de rotina e horizonte estratégico
-              </p>
-            </div>
+          <div>
+            <h2
+              id="lifeos-pulse-heading"
+              className="text-base font-semibold tracking-tight text-[var(--text-main)]"
+            >
+              Pulso do Life OS
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 whitespace-normal break-words leading-snug">
+              Check-in rápido dos hábitos de hoje e atalhos para o horizonte estratégico
+            </p>
           </div>
 
-          {/* Quick Module Summary Tiles */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* 3 Compact Module Tiles */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <button
               type="button"
               onClick={() => navigateTo('habits')}
-              className="rounded-xl border border-border bg-secondary/70 p-3 text-left hover:bg-accent/50 hover:border-primary/40 transition-colors"
+              className="rounded-xl border border-[var(--card-border)] p-3 text-left hover:border-[var(--accent)] transition-colors"
             >
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                 <span>Hábitos</span>
-                <Flame className="h-3.5 w-3.5 text-warning" />
+                <Flame className="h-3.5 w-3.5 text-[var(--accent)]" />
               </div>
-              <p className="mt-1.5 text-lg font-semibold text-foreground tabular-nums">
+              <p className="mt-1.5 font-mono text-lg font-semibold text-[var(--text-main)] tabular-nums">
                 {todayHabits.filter((h) => h.completedDates.includes(todayKey)).length}/
                 {todayHabits.length}
               </p>
-              <p className="text-[11px] text-muted-foreground">concluídos hoje</p>
+              <p className="text-[11px] text-[var(--text-muted)]">concluídos hoje</p>
             </button>
 
             <button
               type="button"
               onClick={() => navigateTo('routines')}
-              className="rounded-xl border border-border bg-secondary/70 p-3 text-left hover:bg-accent/50 hover:border-primary/40 transition-colors"
+              className="rounded-xl border border-[var(--card-border)] p-3 text-left hover:border-[var(--accent)] transition-colors"
             >
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                 <span>Rotinas</span>
-                <ListChecks className="h-3.5 w-3.5 text-primary" />
+                <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />
               </div>
-              <p className="mt-1.5 text-lg font-semibold text-foreground tabular-nums">
+              <p className="mt-1.5 font-mono text-lg font-semibold text-[var(--text-main)] tabular-nums">
                 {state.routineFlows.length}
               </p>
-              <p className="text-[11px] text-muted-foreground">fluxos configurados</p>
+              <p className="text-[11px] text-[var(--text-muted)]">fluxos ativos</p>
             </button>
 
             <button
               type="button"
               onClick={() => navigateTo('goals')}
-              className="rounded-xl border border-border bg-secondary/70 p-3 text-left hover:bg-accent/50 hover:border-primary/40 transition-colors"
+              className="rounded-xl border border-[var(--card-border)] p-3 text-left hover:border-[var(--accent)] transition-colors"
             >
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                 <span>Metas Ativas</span>
-                <Target className="h-3.5 w-3.5 text-success" />
+                <Target className="h-3.5 w-3.5" style={{ color: 'var(--lime)' }} />
               </div>
-              <p className="mt-1.5 text-lg font-semibold text-foreground tabular-nums">
+              <p className="mt-1.5 font-mono text-lg font-semibold text-[var(--text-main)] tabular-nums">
                 {activeGoalsSummary.avgProgress}%
               </p>
-              <p className="text-[11px] text-muted-foreground tabular-nums">
-                média de {activeGoalsSummary.count}{' '}
+              <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                {activeGoalsSummary.count}{' '}
                 {activeGoalsSummary.count === 1 ? 'meta' : 'metas'}
               </p>
             </button>
           </div>
 
-          {/* Today's Habits Quick Check-In */}
-          <div className="space-y-2 pt-2 border-t border-border">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-medium text-muted-foreground">
+          {/* Today's Habits Quick Check-in (hairline-divided list) */}
+          <div className="space-y-2 pt-3 border-t border-[var(--card-border)]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                 Check-in Rápido de Hábitos (Hoje)
               </h3>
               <button
                 type="button"
                 onClick={() => navigateTo('habits')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
               >
-                <span>Gerenciar Hábitos</span>
+                <span>Gerenciar</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
             </div>
 
             {todayHabits.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-2">
+              <p className="text-xs text-[var(--text-muted)] py-2">
                 Nenhum hábito programado para hoje.
               </p>
             ) : (
-              <div className="space-y-1.5">
+              <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
                 {todayHabits.map((habit) => {
                   const done = habit.completedDates.includes(todayKey);
                   const streak = getHabitCurrentStreak(habit, todayKey);
+                  const pillar = getResolvedPillarMeta(
+                    habit.pillarId,
+                    state.settings.customPillars
+                  );
                   return (
                     <button
                       key={habit.id}
                       type="button"
                       onClick={() => toggleHabitDate(habit.id, todayKey)}
-                      className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                        done
-                          ? 'border-border/70 bg-secondary/35'
-                          : 'border-border bg-secondary/60 hover:bg-accent/40'
-                      }`}
+                      className="w-full flex items-center gap-3 py-2.5 text-left hover:opacity-90 transition-opacity"
                     >
                       <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors"
+                        style={
                           done
-                            ? 'bg-success border-success text-[#050507]'
-                            : 'border-input bg-card'
-                        }`}
+                            ? {
+                                backgroundColor: 'var(--lime)',
+                                borderColor: 'var(--lime)',
+                                color: '#050507',
+                              }
+                            : { borderColor: 'var(--card-hover)' }
+                        }
                       >
-                        {done && <Check className="h-3 w-3 stroke-[3]" />}
+                        {done && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                       </span>
                       <span
-                        className={`flex-1 min-w-0 text-xs sm:text-sm font-medium truncate ${
-                          done ? 'line-through text-muted-foreground' : 'text-foreground'
+                        className={`flex-1 min-w-0 text-xs sm:text-sm font-medium whitespace-normal break-words leading-snug ${
+                          done ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-main)]'
                         }`}
                       >
                         {habit.title}
                       </span>
-                      <PillarBadge pillar={habit.pillarId} compact />
+                      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] shrink-0">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: pillar.hex }}
+                        />
+                        <span className="hidden sm:inline">{pillar.shortLabel}</span>
+                      </span>
                       {streak > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-warning tabular-nums shrink-0">
-                          🔥 {streak}d
+                        <span
+                          className="font-mono text-[11px] font-semibold tabular-nums shrink-0"
+                          style={{ color: 'var(--lime)' }}
+                        >
+                          {streak}d
                         </span>
                       )}
                     </button>
@@ -691,116 +1565,122 @@ export const ReviewTab: React.FC = () => {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+          <div className="flex flex-wrap items-center gap-2 pt-2">
             <button
               type="button"
               onClick={() => navigateTo('year')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent/60 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
             >
-              <Compass className="h-3.5 w-3.5 text-primary" />
+              <Compass className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>Abrir Seu Ano</span>
             </button>
             <button
               type="button"
               onClick={() => navigateTo('routines')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent/60 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
             >
-              <ListChecks className="h-3.5 w-3.5 text-primary" />
+              <ListChecks className="h-3.5 w-3.5 text-[var(--accent)]" />
               <span>Rotinas de Fluxo</span>
             </button>
           </div>
         </section>
 
-        {/* System, Profile & Quick Export Hub */}
+        {/* Portabilidade & Sistema */}
         <section
           aria-labelledby="settings-heading"
-          className={`lg:col-span-5 ${SURFACE_CARD} p-4 sm:p-5 space-y-4`}
+          className="lg:col-span-5 bento rounded-2xl p-5 space-y-4"
         >
           <div className="flex items-center gap-2">
-            <Sliders className="h-4 w-4 text-primary" />
+            <Sliders className="h-4 w-4 text-[var(--accent)] shrink-0" />
             <h2
               id="settings-heading"
-              className="text-base font-semibold tracking-tight text-foreground"
+              className="text-base font-semibold tracking-tight text-[var(--text-main)]"
             >
               Portabilidade & Sistema
             </h2>
           </div>
 
-          <p className="text-xs text-muted-foreground leading-relaxed">
+          <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-relaxed">
             Exporte um backup rápido ao concluir sua revisão semanal ou acesse as páginas dedicadas
-            de Perfil e Configurações do cockpit.
+            de Perfil e Configurações.
           </p>
 
-          <div className="space-y-2">
+          <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
             <button
               type="button"
               onClick={exportBackupJson}
-              className="w-full flex items-center justify-between gap-2 rounded-xl border border-input bg-secondary px-3.5 py-2.5 text-xs font-semibold text-foreground hover:border-primary/40 hover:text-primary transition-colors min-h-[40px]"
+              className="w-full flex items-center justify-between gap-2 py-3 text-left text-xs font-semibold text-[var(--text-main)] hover:text-[var(--accent)] transition-colors"
             >
-              <span className="inline-flex items-center gap-2">
-                <Download className="h-3.5 w-3.5 text-primary" />
-                <span>Exportar Backup (.json)</span>
+              <span className="inline-flex items-center gap-2.5 min-w-0">
+                <Download className="h-4 w-4 text-[var(--accent)] shrink-0" />
+                <span className="whitespace-normal break-words leading-snug">
+                  Exportar Backup (.json)
+                </span>
               </span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+              <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => setIcsExportOpen(true)}
-              className="w-full flex items-center justify-between gap-2 rounded-xl border border-primary/35 bg-[var(--primary-soft)]/60 px-3.5 py-2.5 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground transition-colors min-h-[40px]"
+              className="w-full flex items-center justify-between gap-2 py-3 text-left text-xs font-semibold text-[var(--accent)] hover:opacity-85 transition-opacity"
             >
-              <span className="inline-flex items-center gap-2">
-                <Calendar className="h-3.5 w-3.5" />
-                <span>Exportar para Google Calendar (.ics)</span>
+              <span className="inline-flex items-center gap-2.5 min-w-0">
+                <Calendar className="h-4 w-4 shrink-0" />
+                <span className="whitespace-normal break-words leading-snug">
+                  Exportar para Google Calendar (.ics)
+                </span>
               </span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
             </button>
-          </div>
 
-          <div className="pt-3 border-t border-border space-y-2">
             <button
               type="button"
               onClick={() => navigateTo('settings')}
-              className="w-full flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/50 hover:bg-accent/50 p-3 text-left transition-colors"
+              className="w-full flex items-center justify-between gap-3 py-3 text-left hover:opacity-90 transition-opacity"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-card border border-border text-primary shrink-0">
-                  <Settings className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-foreground">Abrir Configurações</p>
-                  <p className="text-[11px] text-muted-foreground truncate">
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <Settings className="h-4 w-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[var(--text-main)]">
+                    Abrir Configurações
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words leading-snug">
                     Tema, pilares, capacidade, notificações, nuvem e reset
                   </p>
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+              <ChevronRight className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => navigateTo('profile')}
-              className="w-full flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/50 hover:bg-accent/50 p-3 text-left transition-colors"
+              className="w-full flex items-center justify-between gap-3 py-3 text-left hover:opacity-90 transition-opacity"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-card border border-border text-primary shrink-0">
-                  <User className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-foreground">Meu Perfil</p>
-                  <p className="text-[11px] text-muted-foreground truncate">
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <User className="h-4 w-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-[var(--text-main)]">Meu Perfil</p>
+                  <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words leading-snug">
                     Identidade, avatar, mantra e estatísticas acumuladas
                   </p>
                 </div>
               </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+              <ChevronRight className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
             </button>
           </div>
         </section>
       </div>
 
-      {/* Weekly / Monthly Report Export Modal */}
+      {/* Modals */}
       <ReportExportModal open={reportModalOpen} onClose={() => setReportModalOpen(false)} />
+      <TaskEditModal
+        open={prioritizePillar !== null}
+        onClose={() => setPrioritizePillar(null)}
+        task={null}
+        defaultPillar={prioritizePillar ?? 'focus'}
+      />
     </div>
   );
 };

@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -44,8 +44,10 @@
             'royal',
             'corporate',
           ];
+          var validAccents = ['purple', 'lime', 'amber'];
           var raw = localStorage.getItem('nexusplanner_state_v1');
           var palette = 'obsidian';
+          var accent = 'purple';
           var isDark = true;
           if (raw) {
             var parsed = JSON.parse(raw);
@@ -57,16 +59,27 @@
               ) {
                 palette = parsed.settings.colorTheme;
               }
+              if (
+                typeof parsed.settings.accent === 'string' &&
+                validAccents.indexOf(parsed.settings.accent) !== -1
+              ) {
+                accent = parsed.settings.accent;
+              }
             }
           }
           document.documentElement.classList.toggle('dark', isDark);
           document.documentElement.classList.remove('theme-obsidian');
           document.documentElement.classList.add('theme-' + palette);
+          document.documentElement.setAttribute('data-accent', accent);
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) {
+            metaTheme.setAttribute('content', isDark ? '#000000' : '#F7F4EF');
+          }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-background text-foreground antialiased selection:bg-[var(--primary-soft)] selection:text-primary">
+  <body class="bg-[var(--bg)] text-[var(--text-main)] antialiased selection:bg-[var(--accent-tint)] selection:text-[var(--accent)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

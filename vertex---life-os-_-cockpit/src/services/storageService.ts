@@ -13,6 +13,7 @@ import {
   createSeedState,
   createSeedTrips,
   createSeedUserProfile,
+  createSeedWheelOfLifeSnapshots,
   createSeedWishlist,
   createSeedWorkoutPlan,
   createSeedYearMilestones,
@@ -25,7 +26,10 @@ import {
   ChallengeStatus,
   ColorThemeId,
   CustomRecurrenceRule,
+  DailyWellbeing,
   DEFAULT_USER_PROFILE,
+  DEFAULT_WATER_GOAL_ML,
+  DEFAULT_WHEEL_OF_LIFE_SCORES,
   DayOfWeekIndex,
   EcosystemApp,
   EcosystemCategory,
@@ -58,6 +62,7 @@ import {
   RoutineFlow,
   RoutineStep,
   RoutineTimeOfDay,
+  WellbeingMood,
   Task,
   TaskItemType,
   TaskSubtask,
@@ -69,11 +74,16 @@ import {
   TripStatus,
   UiDensity,
   UserProfile,
+  WHEEL_OF_LIFE_AREAS,
   WeekStartDay,
+  WheelOfLifePeriodKey,
+  WheelOfLifeScores,
+  WheelOfLifeSnapshot,
   WishlistCategory,
   WishlistItem,
   WishlistPriority,
   WorkoutDay,
+  WorkoutEffortLevel,
   WorkoutExercise,
   WorkoutLog,
   YearMilestone,
@@ -488,6 +498,15 @@ function sanitizeRoutineFlows(raw: unknown): RoutineFlow[] {
         typeof f.lastResetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.lastResetDate)
           ? f.lastResetDate
           : undefined;
+      const daysOfWeek = Array.isArray(f.daysOfWeek)
+        ? Array.from(
+            new Set(
+              f.daysOfWeek.filter(
+                (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 6
+              )
+            )
+          ).sort((a, b) => a - b)
+        : undefined;
       return {
         id,
         title: typeof f.title === 'string' ? f.title : 'Rotina',
@@ -498,11 +517,64 @@ function sanitizeRoutineFlows(raw: unknown): RoutineFlow[] {
           ? (f.pillarId as PillarId)
           : 'focus',
         steps,
+        daysOfWeek: daysOfWeek && daysOfWeek.length > 0 && daysOfWeek.length < 7 ? daysOfWeek : undefined,
         externalUrl: typeof f.externalUrl === 'string' ? f.externalUrl : undefined,
         lastCompletedAt: typeof f.lastCompletedAt === 'string' ? f.lastCompletedAt : undefined,
         lastResetDate,
       };
     });
+}
+
+const VALID_WELLBEING_MOODS: WellbeingMood[] = ['tired', 'stressed', 'neutral', 'good', 'great'];
+
+function sanitizeDailyWellbeing(raw: unknown): Record<string, DailyWellbeing> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, DailyWellbeing> = {};
+  for (const [dateKey, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const waterMl =
+      typeof rec.waterMl === 'number' && Number.isFinite(rec.waterMl) && rec.waterMl >= 0
+        ? Math.min(20000, Math.round(rec.waterMl))
+        : 0;
+    const waterGoalMl =
+      typeof rec.waterGoalMl === 'number' && Number.isFinite(rec.waterGoalMl) && rec.waterGoalMl >= 250
+        ? Math.min(10000, Math.round(rec.waterGoalMl))
+        : DEFAULT_WATER_GOAL_ML;
+    const waterHistory = Array.isArray(rec.waterHistory)
+      ? rec.waterHistory
+          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)
+          .slice(-40)
+      : undefined;
+    const sleepBedtime =
+      typeof rec.sleepBedtime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(rec.sleepBedtime)
+        ? rec.sleepBedtime
+        : undefined;
+    const sleepWakeTime =
+      typeof rec.sleepWakeTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(rec.sleepWakeTime)
+        ? rec.sleepWakeTime
+        : undefined;
+    const sleepQuality =
+      typeof rec.sleepQuality === 'number' && rec.sleepQuality >= 1 && rec.sleepQuality <= 5
+        ? Math.round(rec.sleepQuality)
+        : undefined;
+    const mood = VALID_WELLBEING_MOODS.includes(rec.mood as WellbeingMood)
+      ? (rec.mood as WellbeingMood)
+      : undefined;
+    const note = typeof rec.note === 'string' ? rec.note.slice(0, 280) : undefined;
+
+    result[dateKey] = {
+      waterMl,
+      waterGoalMl,
+      waterHistory,
+      sleepBedtime,
+      sleepWakeTime,
+      sleepQuality,
+      mood,
+      note,
+    };
+  }
+  return result;
 }
 
 function sanitizeNotes(raw: unknown): NoteItem[] {
@@ -698,6 +770,30 @@ function sanitizeWorkoutLogs(raw: unknown): WorkoutLog[] {
         item.durationMinutes >= 0
           ? Math.round(item.durationMinutes)
           : undefined;
+      const durationSeconds =
+        typeof item.durationSeconds === 'number' &&
+        Number.isFinite(item.durationSeconds) &&
+        item.durationSeconds >= 0
+          ? Math.round(item.durationSeconds)
+          : undefined;
+      const completedSets =
+        typeof item.completedSets === 'number' &&
+        Number.isFinite(item.completedSets) &&
+        item.completedSets >= 0
+          ? Math.round(item.completedSets)
+          : undefined;
+      const totalSets =
+        typeof item.totalSets === 'number' &&
+        Number.isFinite(item.totalSets) &&
+        item.totalSets >= 0
+          ? Math.round(item.totalSets)
+          : undefined;
+      const effortLevel: WorkoutEffortLevel | undefined =
+        item.effortLevel === 'light' ||
+        item.effortLevel === 'ideal' ||
+        item.effortLevel === 'intense'
+          ? item.effortLevel
+          : undefined;
       const notes =
         typeof item.notes === 'string' && item.notes.trim() ? item.notes.trim() : undefined;
 
@@ -711,7 +807,11 @@ function sanitizeWorkoutLogs(raw: unknown): WorkoutLog[] {
         workoutName,
         completedExercises,
         totalExercises,
+        completedSets,
+        totalSets,
         durationMinutes,
+        durationSeconds,
+        effortLevel,
         notes,
       };
     })
@@ -1041,6 +1141,71 @@ function sanitizeCustomPillars(
   return hasAny ? out : undefined;
 }
 
+const VALID_WOL_PERIOD_KEYS: WheelOfLifePeriodKey[] = ['start', 'mid', 'end', 'custom'];
+
+function sanitizeWheelOfLifeSnapshots(raw: unknown): WheelOfLifeSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WheelOfLifeSnapshot[] = [];
+  const seenIds = new Set<string>();
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const year =
+      typeof obj.year === 'number' && Number.isFinite(obj.year) && obj.year >= 2000 && obj.year <= 2100
+        ? Math.round(obj.year)
+        : new Date().getFullYear();
+    const periodKey: WheelOfLifePeriodKey = VALID_WOL_PERIOD_KEYS.includes(
+      obj.periodKey as WheelOfLifePeriodKey
+    )
+      ? (obj.periodKey as WheelOfLifePeriodKey)
+      : 'custom';
+    const id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim()
+        : `wol_${year}_${periodKey}_${out.length}`;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const label =
+      typeof obj.label === 'string' && obj.label.trim()
+        ? obj.label.trim()
+        : periodKey === 'start'
+          ? 'Início do Ano'
+          : periodKey === 'mid'
+            ? 'Meio do Ano'
+            : periodKey === 'end'
+              ? 'Atual / Fim do Ano'
+              : 'Snapshot';
+
+    const rawScores = (obj.scores && typeof obj.scores === 'object'
+      ? obj.scores
+      : {}) as Record<string, unknown>;
+    const scores: WheelOfLifeScores = { ...DEFAULT_WHEEL_OF_LIFE_SCORES };
+    for (const area of WHEEL_OF_LIFE_AREAS) {
+      const val = rawScores[area.id];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        scores[area.id] = Math.max(0, Math.min(10, Math.round(val)));
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    out.push({
+      id,
+      year,
+      periodKey,
+      label,
+      scores,
+      createdAt:
+        typeof obj.createdAt === 'string' && obj.createdAt.trim() ? obj.createdAt : nowIso,
+      updatedAt:
+        typeof obj.updatedAt === 'string' && obj.updatedAt.trim() ? obj.updatedAt : nowIso,
+    });
+  }
+
+  return out;
+}
+
 function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean): PlannerState {
   const hasGoalsField = Array.isArray(parsed.goals);
   const hasHabitsField = Array.isArray(parsed.habits);
@@ -1195,6 +1360,10 @@ function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean)
     : VALID_COLOR_THEMES.includes(rawSettings.colorTheme as ColorThemeId)
       ? (rawSettings.colorTheme as ColorThemeId)
       : 'obsidian';
+  const resolvedAccent: 'purple' | 'lime' | 'amber' =
+    rawSettings.accent === 'lime' || rawSettings.accent === 'amber'
+      ? rawSettings.accent
+      : 'purple';
 
   const resolvedDensity: UiDensity =
     rawSettings.density === 'compact' ? 'compact' : 'comfortable';
@@ -1228,6 +1397,7 @@ function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean)
       userName: resolvedUserName,
       theme: resolvedTheme,
       colorTheme: resolvedColorTheme,
+      accent: resolvedAccent,
       density: resolvedDensity,
       shoppingListUrl:
         typeof rawSettings.shoppingListUrl === 'string' ? rawSettings.shoppingListUrl : '',
@@ -1267,6 +1437,11 @@ function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean)
     goals,
     yearMilestones,
     yearReflections,
+    wheelOfLifeSnapshots: Array.isArray(parsed.wheelOfLifeSnapshots)
+      ? sanitizeWheelOfLifeSnapshots(parsed.wheelOfLifeSnapshots)
+      : isLocalLoad
+        ? createSeedWheelOfLifeSnapshots()
+        : [],
     wishlist,
     challenges,
     workoutPlan,
@@ -1284,6 +1459,7 @@ function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean)
       step3AuditProjects: false,
       step4NextWeekPlan: false,
     },
+    dailyWellbeing: sanitizeDailyWellbeing(parsed.dailyWellbeing),
     updatedAt: parsed.updatedAt ?? new Date().toISOString(),
   };
 }

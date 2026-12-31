@@ -73,6 +73,8 @@ export interface TodayTimeline24hProps {
   onToggleHideEarlyHours?: () => void;
   /** Show internal Ocultar 00h-05h toggle inside the grid toolbar (defaults to true if uncontrolled) */
   showInternalEarlyToggle?: boolean;
+  /** When embedded inside PlanningTab's lg:col-span-8 main bento column, skip internal left triage column */
+  compactSingleColumn?: boolean;
   onQuickCreateAtTime?: (startTime: string) => void;
   onQuickCreateAtDateTime?: (dateKey: string, startTime: string) => void;
   onEditTaskFull: (task: Task) => void;
@@ -379,6 +381,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
   hideEarlyHours: controlledHideEarly,
   onToggleHideEarlyHours,
   showInternalEarlyToggle,
+  compactSingleColumn = false,
   onQuickCreateAtTime,
   onQuickCreateAtDateTime,
   onEditTaskFull,
@@ -979,10 +982,10 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               className="flex h-7 w-7 -ml-0.5 items-center justify-center rounded-md shrink-0 mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <span
-                className={`flex h-4.5 w-4.5 items-center justify-center rounded border-2 transition-all duration-150 ${
+                className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border-2 transition-all duration-150 ${
                   isDone
-                    ? 'bg-[#8FD84A] border-[#8FD84A] text-[#050507]'
-                    : 'border-input bg-transparent hover:border-primary'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                    : 'border-[var(--card-hover)] bg-transparent hover:border-[var(--accent)]'
                 }`}
               >
                 {isDone && <Check className="h-3 w-3 stroke-[3]" />}
@@ -997,10 +1000,10 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               className="w-full text-left focus-visible:outline-none"
             >
               <p
-                className={`text-xs sm:text-[13px] font-medium leading-snug line-clamp-2 ${
+                className={`text-xs sm:text-[13px] font-medium leading-snug whitespace-normal break-words ${
                   isDone
-                    ? 'line-through text-muted-foreground'
-                    : 'text-foreground group-hover:text-primary'
+                    ? 'line-through text-[var(--text-muted)]'
+                    : 'text-[var(--text-main)] group-hover:text-[var(--accent)]'
                 }`}
               >
                 {task.title}
@@ -1182,9 +1185,9 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
       {allDayContextItems.length > 0 && (
         <section
           aria-label="Eventos de dia inteiro nesta data"
-          className="rounded-2xl border border-border bg-card px-4 py-3 flex flex-wrap items-center gap-2"
+          className="bento rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2"
         >
-          <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+          <span className="text-[11px] font-semibold text-[var(--text-muted)] mr-1 shrink-0">
             Dia inteiro:
           </span>
           {allDayContextItems.map((item) => {
@@ -1209,10 +1212,10 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                 key={item.id}
                 type="button"
                 onClick={item.onClick}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium hover:opacity-85 transition-opacity ${toneClass}`}
+                className={`inline-flex items-start gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium text-left hover:opacity-85 transition-opacity ${toneClass}`}
               >
-                <Icon className="h-3 w-3 shrink-0" />
-                <span className="truncate max-w-[220px]">{item.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0 self-start mt-0.5" />
+                <span className="whitespace-normal break-words leading-snug">{item.label}</span>
               </button>
             );
           })}
@@ -1220,76 +1223,80 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
       )}
 
       {/* MOBILE (< 1024px): Collapsible Unscheduled Triage Strip at top */}
-      <section
-        aria-label="Itens sem horário neste dia"
-        className="lg:hidden rounded-2xl border border-border bg-card overflow-hidden"
-      >
-        <div className="flex items-center justify-between gap-2 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => setMobileUnscheduledOpen((v) => !v)}
-            aria-expanded={mobileUnscheduledOpen}
-            className="flex items-center gap-2 text-left min-w-0 flex-1"
-          >
-            {itemFilter === 'events' ? (
-              <Calendar className="h-4 w-4 text-[#F9D354] shrink-0" />
-            ) : (
-              <CalendarClock className="h-4 w-4 text-[#8057E3] shrink-0" />
-            )}
-            <span className="text-sm font-semibold text-foreground truncate">
-              {unscheduledHeading} ({unscheduledOccurrences.length})
-            </span>
-            {mobileUnscheduledOpen ? (
-              <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-            )}
-          </button>
+      {!compactSingleColumn && (
+        <section
+          aria-label="Itens sem horário neste dia"
+          className="lg:hidden bento rounded-2xl overflow-hidden"
+        >
+          <div className="flex items-center justify-between gap-2 px-4 py-3">
+            <button
+              type="button"
+              onClick={() => setMobileUnscheduledOpen((v) => !v)}
+              aria-expanded={mobileUnscheduledOpen}
+              className="flex items-center gap-2 text-left min-w-0 flex-1"
+            >
+              {itemFilter === 'events' ? (
+                <Calendar className="h-4 w-4 text-amber-400 shrink-0" />
+              ) : (
+                <CalendarClock className="h-4 w-4 text-[var(--accent)] shrink-0" />
+              )}
+              <span className="text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                {unscheduledHeading} ({unscheduledOccurrences.length})
+              </span>
+              {mobileUnscheduledOpen ? (
+                <ChevronUp className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => triggerCreateAtSlot(defaultNewSlotTime)}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#8057E3] px-2.5 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{itemFilter === 'events' ? 'Evento' : 'Tarefa'}</span>
-          </button>
-        </div>
-
-        {mobileUnscheduledOpen && (
-          <div className="px-3.5 pb-3.5 pt-1 border-t border-border/60">
-            {unscheduledOccurrences.length === 0 ? (
-              <p className="py-2 text-xs text-muted-foreground">
-                {itemFilter === 'events'
-                  ? `Nenhum evento de dia inteiro em ${formatDateKeyLongPT(activeDateKey)}. Toque em qualquer faixa abaixo para marcar um evento.`
-                  : `Nenhuma tarefa sem horário em ${formatDateKeyLongPT(activeDateKey)}. Toque em qualquer faixa abaixo para criar uma nova.`}
-              </p>
-            ) : (
-              <div className="max-h-64 overflow-y-auto pr-0.5">
-                {renderUnscheduledList(true)}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => triggerCreateAtSlot(defaultNewSlotTime)}
+              style={{ backgroundColor: 'var(--accent)' }}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{itemFilter === 'events' ? 'Evento' : 'Tarefa'}</span>
+            </button>
           </div>
-        )}
-      </section>
 
-      {/* MAIN 2-COLUMN RESPONSIVE GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* DESKTOP LEFT PANEL (lg:col-span-4): Painel de Triagem (Sem horário neste dia) */}
+          {mobileUnscheduledOpen && (
+            <div className="px-3.5 pb-3.5 pt-1 border-t border-[var(--card-border)]">
+              {unscheduledOccurrences.length === 0 ? (
+                <p className="py-2 text-xs text-[var(--text-muted)] leading-relaxed">
+                  {itemFilter === 'events'
+                    ? `Nenhum evento de dia inteiro em ${formatDateKeyLongPT(activeDateKey)}. Toque em qualquer faixa abaixo para marcar um evento.`
+                    : `Nenhuma tarefa sem horário em ${formatDateKeyLongPT(activeDateKey)}. Toque em qualquer faixa abaixo para criar uma nova.`}
+                </p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto pr-0.5">
+                  {renderUnscheduledList(true)}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* MAIN GRID */}
+      <div className={compactSingleColumn ? 'block' : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'}>
+        {/* DESKTOP LEFT PANEL (lg:col-span-4): Painel de Triagem (only when standalone) */}
+        {!compactSingleColumn && (
         <aside
           aria-labelledby="triage-panel-heading"
-          className="hidden lg:flex lg:col-span-4 lg:sticky lg:top-20 flex-col rounded-2xl border border-border bg-card overflow-hidden max-h-[calc(100vh-120px)]"
+          className="hidden lg:flex lg:col-span-4 lg:sticky lg:top-20 flex-col bento rounded-2xl overflow-hidden max-h-[calc(100vh-120px)]"
         >
-          <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
+          <div className="px-4 py-3.5 border-b border-[var(--card-border)] flex items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h2
                   id="triage-panel-heading"
-                  className="text-sm font-semibold tracking-tight text-foreground truncate"
+                  className="text-sm font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug"
                 >
                   {unscheduledHeading}
                 </h2>
-                <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0">
                   {unscheduledOccurrences.length}
                 </span>
               </div>
@@ -1341,8 +1348,8 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
             )}
           </div>
 
-          <div className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between text-[11px] text-muted-foreground shrink-0">
-            <span className="tabular-nums">
+          <div className="px-4 py-2.5 border-t border-[var(--card-border)] bg-[var(--bg-surface)]/40 flex items-center justify-between text-[11px] text-[var(--text-muted)] shrink-0">
+            <span className="font-mono tabular-nums">
               {scheduledOccurrences.length}{' '}
               {itemFilter === 'events'
                 ? scheduledOccurrences.length === 1
@@ -1355,30 +1362,31 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
             <button
               type="button"
               onClick={onCreateTimeBlock}
-              className="font-medium text-primary hover:underline whitespace-nowrap"
+              className="font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
             >
               + Bloco fixo
             </button>
           </div>
         </aside>
+        )}
 
-        {/* RIGHT PANEL (lg:col-span-8): Grade de 24 Horas */}
+        {/* RIGHT PANEL: Grade de 24 Horas (Bento Fusion v3) */}
         <section
           aria-label={`Grade de 24 horas de ${formatDateKeyLongPT(activeDateKey)}`}
-          className="lg:col-span-8 rounded-2xl border border-border bg-card overflow-hidden flex flex-col"
+          className={`${compactSingleColumn ? '' : 'lg:col-span-8'} bento rounded-2xl overflow-hidden flex flex-col`}
         >
           {/* Grid Toolbar */}
-          <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-              <h2 className="text-sm font-semibold tracking-tight text-foreground">
+              <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 {DAYS_OF_WEEK[activeDow].full} · {formatDateKeyLongPT(activeDateKey)}
               </h2>
               {isSelectedToday && (
-                <span className="text-xs font-semibold text-[#8057E3] dark:text-[#C4B0F7]">
+                <span className="rounded-full bg-[var(--accent-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] shrink-0">
                   Hoje
                 </span>
               )}
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums shrink-0">
                 {scheduledOccurrences.length}{' '}
                 {itemFilter === 'events'
                   ? scheduledOccurrences.length === 1
@@ -1440,37 +1448,48 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
             </div>
           </div>
 
-          {/* Compact Holiday Banner + Collapsible Suspended Blocks */}
+          {/* Compact Holiday Banner + Collapsible Suspended Blocks (ZERO TRUNCATE) */}
           {activeHolidays.length > 0 && (
-            <div className="px-4 py-2.5 border-b border-[#F9D354]/25 bg-[#F9D354]/[0.07] shrink-0 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="h-3.5 w-3.5 text-[#F9D354] shrink-0" />
-                  <span className="text-xs font-semibold text-[#F9D354] truncate">
+            <div
+              className="px-4 sm:px-5 py-2.5 border-b shrink-0 space-y-2"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--coral) 25%, transparent)',
+                backgroundColor: 'color-mix(in srgb, var(--coral) 8%, transparent)',
+              }}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  <Sparkles
+                    className="h-3.5 w-3.5 shrink-0 self-start mt-0.5"
+                    style={{ color: 'var(--coral)' }}
+                  />
+                  <span
+                    className="text-xs font-semibold whitespace-normal break-words leading-snug"
+                    style={{ color: 'var(--coral)' }}
+                  >
                     Feriado: {activeHolidays.map((h) => h.name).join(' · ')}
                   </span>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-3 shrink-0 self-start">
                   {holidaySuspendedBlocks.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setSuspendedBlocksOpen((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
                     >
                       {suspendedBlocksOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
+                        <ChevronUp className="h-3.5 w-3.5 shrink-0" />
                       ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                       )}
-                      <span>
-                        Blocos suspensos pelo feriado ({holidaySuspendedBlocks.length})
-                      </span>
+                      <span>Suspensos ({holidaySuspendedBlocks.length})</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setHolidaysManagerOpen(true)}
-                    className="text-[11px] font-semibold text-[#F9D354] hover:underline"
+                    className="text-[11px] font-semibold hover:underline"
+                    style={{ color: 'var(--coral)' }}
                   >
                     Feriados
                   </button>
@@ -1485,12 +1504,14 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                       type="button"
                       onClick={() => onEditTimeBlock(b)}
                       title="Clique para editar ou desmarcar 'Ocultar em feriados'"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card/85 px-2.5 py-1 text-[11px] text-muted-foreground hover:border-[#F9D354]/45 hover:text-foreground transition-colors"
+                      className="inline-flex items-start gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-2.5 py-1 text-[11px] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-main)] transition-colors text-left"
                     >
-                      <span className="tabular-nums font-semibold">
+                      <span className="font-mono tabular-nums font-semibold shrink-0">
                         {b.startTime}–{b.endTime}
                       </span>
-                      <span className="line-through truncate max-w-[160px]">{b.title}</span>
+                      <span className="line-through whitespace-normal break-words leading-snug">
+                        {b.title}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -1681,25 +1702,19 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                       return (
                         <div
                           key={event.id}
-                          className={`absolute rounded-xl border border-dashed border-l-[3px] transition-all duration-150 overflow-hidden ${
+                          className={`absolute rounded-xl border border-dashed border-l-[3px] h-auto transition-all duration-150 ${
                             hasOverlappingForeground ? 'pointer-events-none' : 'pointer-events-auto'
                           } ${isDoneToday ? 'opacity-50' : ''}`}
                           style={{
                             top: `${topPx + 1}px`,
-                            height: `${heightPx}px`,
+                            minHeight: `${heightPx}px`,
                             left: `calc(${leftPct}% + 2px)`,
                             width: `calc(${widthPct}% - 4px)`,
-                            backgroundColor: isDark
-                              ? isFixed
-                                ? 'rgba(22, 22, 32, 0.56)'
-                                : 'rgba(20, 20, 30, 0.42)'
-                              : isFixed
-                                ? 'rgba(241, 243, 249, 0.72)'
-                                : 'rgba(248, 249, 252, 0.64)',
-                            borderColor: isDark
-                              ? 'rgba(255, 255, 255, 0.12)'
-                              : 'rgba(15, 23, 42, 0.14)',
-                            borderLeftColor: hexToRgba(pillarMeta.hex, isFixed ? 0.8 : 0.55),
+                            backgroundColor: isFixed
+                              ? 'var(--accent-tint)'
+                              : 'var(--bg-surface)',
+                            borderColor: 'var(--card-border)',
+                            borderLeftColor: hexToRgba(pillarMeta.hex, isFixed ? 0.85 : 0.6),
                             borderLeftStyle: 'solid',
                           }}
                         >
@@ -1720,14 +1735,21 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                     ? `Desmarcar bloco ${block.title}`
                                     : `Marcar bloco ${block.title} como executado`
                                 }
-                                className="pointer-events-auto flex h-5 w-5 items-center justify-center rounded-md shrink-0 mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                className="pointer-events-auto flex h-5 w-5 items-center justify-center rounded-full shrink-0 self-start mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
                               >
                                 <span
-                                  className={`flex h-3.5 w-3.5 items-center justify-center rounded border transition-colors ${
+                                  className="flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors"
+                                  style={
                                     isDoneToday
-                                      ? 'bg-[#8FD84A] border-[#8FD84A] text-[#050507]'
-                                      : 'border-muted-foreground/45 bg-transparent hover:border-primary'
-                                  }`}
+                                      ? {
+                                          backgroundColor: 'var(--lime)',
+                                          borderColor: 'var(--lime)',
+                                          color: '#050507',
+                                        }
+                                      : {
+                                          borderColor: 'var(--card-hover)',
+                                        }
+                                  }
                                 >
                                   {isDoneToday && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                                 </span>
@@ -1738,34 +1760,34 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                               type="button"
                               onClick={() => onEditTimeBlock(block)}
                               title={`${block.title} (${block.startTime} – ${block.endTime}) · ${isFixed ? 'Bloco Fixo' : 'Bloco Temático'}`}
-                              className="pointer-events-auto min-w-0 max-w-full text-left focus-visible:outline-none group/blk"
+                              className="pointer-events-auto min-w-0 flex-1 text-left focus-visible:outline-none group/blk"
                             >
-                              <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex items-start gap-1.5 min-w-0">
                                 {isFixed ? (
-                                  <Lock className="h-2.5 w-2.5 text-muted-foreground/80 shrink-0" />
+                                  <Lock className="h-2.5 w-2.5 text-[var(--text-muted)] shrink-0 self-start mt-1" />
                                 ) : (
-                                  <Layers className="h-2.5 w-2.5 text-muted-foreground/80 shrink-0" />
+                                  <Layers className="h-2.5 w-2.5 text-[var(--text-muted)] shrink-0 self-start mt-1" />
                                 )}
                                 <span
-                                  className={`text-[11px] font-semibold tracking-tight truncate group-hover/blk:text-foreground transition-colors ${
+                                  className={`text-[11px] font-semibold tracking-tight whitespace-normal break-words leading-snug min-w-0 flex-1 group-hover/blk:text-[var(--text-main)] transition-colors ${
                                     isDoneToday
-                                      ? 'line-through text-muted-foreground'
-                                      : 'text-foreground/75'
+                                      ? 'line-through text-[var(--text-muted)]'
+                                      : 'text-[var(--text-main)]'
                                   }`}
                                 >
                                   {block.title}
                                 </span>
-                                <span className="text-[10px] text-muted-foreground/80 tabular-nums shrink-0">
+                                <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0 self-start">
                                   {block.startTime}–{block.endTime}
                                 </span>
                               </div>
                               {!isCompact && !hasOverlappingForeground && (
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground/85">
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--text-muted)]">
                                   <span>{isFixed ? 'Bloco Fixo' : 'Temático'}</span>
-                                  <span aria-hidden="true">·</span>
+                                  <span aria-hidden="true">•</span>
                                   <span className="inline-flex items-center gap-1">
                                     <span
-                                      className="h-1.5 w-1.5 rounded-full"
+                                      className="h-1.5 w-1.5 rounded-full shrink-0"
                                       style={{ backgroundColor: pillarMeta.hex }}
                                       aria-hidden="true"
                                     />
@@ -1884,14 +1906,16 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                           draggable={!isDone && !isProjected}
                           onDragStart={(e) => handleTaskDragStart(e, task.id)}
                           onDragEnd={handleTaskDragEnd}
-                          className={`pointer-events-auto group/card absolute rounded-xl border transition-all duration-150 overflow-hidden shadow-md dark:shadow-[0_4px_14px_rgba(0,0,0,0.55)] ${
+                          className={`pointer-events-auto group/card absolute h-auto rounded-xl border transition-all duration-150 hover:z-30 shadow-sm dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] ${
                             accentLeftColor ? 'border-l-[3px]' : ''
-                          } ${isDone ? 'opacity-80' : ''} ${
-                            draggingTaskId === task.id ? 'opacity-45 ring-2 ring-[#8057E3]' : ''
+                          } ${isDone ? 'opacity-75' : ''} ${
+                            draggingTaskId === task.id
+                              ? 'opacity-45 ring-2 ring-[var(--accent)]'
+                              : ''
                           }`}
                           style={{
                             top: `${topPx + 1}px`,
-                            height: `${heightPx}px`,
+                            minHeight: `${heightPx}px`,
                             left: leftStyle,
                             width: widthStyle,
                             backgroundColor: solidBg,
@@ -1900,14 +1924,14 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                           }}
                         >
                           <div
-                            className={`h-full flex ${
-                              isCompact ? 'items-center px-2 py-1' : 'items-start px-2.5 sm:px-3 py-2'
+                            className={`flex items-start ${
+                              isCompact ? 'px-2 py-1.5' : 'px-2.5 sm:px-3 py-2'
                             } gap-2`}
                           >
                             {isEvent ? (
                               <span
                                 title={recSummary ? `Evento · ↻ ${recSummary}` : 'Evento'}
-                                className="flex h-6 w-6 items-center justify-center rounded-md shrink-0 mt-0.5"
+                                className="flex h-6 w-6 items-center justify-center rounded-md shrink-0 self-start mt-0.5"
                                 style={{
                                   backgroundColor: hexToRgba(pillarMeta.hex, isDark ? 0.28 : 0.18),
                                   color: isDark ? '#FFFFFF' : pillarMeta.hex,
@@ -1927,13 +1951,13 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                     ? `Desmarcar tarefa ${task.title}`
                                     : `Concluir tarefa ${task.title}`
                                 }
-                                className="flex h-6 w-6 items-center justify-center rounded-md shrink-0 mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                className="flex h-6 w-6 items-center justify-center rounded-full shrink-0 self-start mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                               >
                                 <span
-                                  className={`flex h-4.5 w-4.5 items-center justify-center rounded border-2 transition-all duration-150 ${
+                                  className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border-2 transition-all duration-150 ${
                                     isDone
-                                      ? 'bg-[#8FD84A] border-[#8FD84A] text-[#050507]'
-                                      : 'border-foreground/35 dark:border-white/35 bg-background/50 hover:border-[#8057E3]'
+                                      ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                                      : 'border-[var(--text-muted)]/50 bg-transparent hover:border-[var(--accent)]'
                                   }`}
                                 >
                                   {isDone && <Check className="h-3 w-3 stroke-[3]" />}
@@ -1953,43 +1977,28 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                               }
                               className="min-w-0 flex-1 text-left focus-visible:outline-none"
                             >
-                              <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex items-start gap-1.5 min-w-0">
                                 {!isEvent && (
                                   <span
-                                    className="h-2 w-2 rounded-full shrink-0"
+                                    className="h-1.5 w-1.5 rounded-full shrink-0 self-start mt-1.5"
                                     style={{ backgroundColor: pillarMeta.hex }}
                                     aria-hidden="true"
                                   />
                                 )}
                                 <span
-                                  className={`text-xs sm:text-[13px] font-semibold truncate ${
+                                  className={`text-xs sm:text-[13px] font-semibold whitespace-normal break-words leading-snug min-w-0 flex-1 ${
                                     isDone
-                                      ? 'line-through text-muted-foreground'
-                                      : 'text-foreground dark:text-white'
+                                      ? 'line-through text-[var(--text-muted)]'
+                                      : 'text-[var(--text-main)]'
                                   }`}
                                 >
                                   {task.title}
                                 </span>
-                                {isEvent && (
-                                  <span className="hidden sm:inline text-[10px] font-semibold uppercase tracking-wide text-foreground/80 dark:text-white/80 shrink-0">
-                                    · Evento
-                                  </span>
-                                )}
-                                {isTodayPriority && (
-                                  <span className="hidden sm:inline text-[10px] font-semibold text-[#8057E3] dark:text-[#C4B0F7] shrink-0">
-                                    · Top 3
-                                  </span>
-                                )}
-                                {isCompact && recSummary && (
-                                  <span className="hidden sm:inline text-[10px] font-medium text-[#8057E3] dark:text-[#C4B0F7] shrink-0">
-                                    ↻ {recSummary}
-                                  </span>
-                                )}
                                 {hasAnyConflict && (
                                   <span
                                     title={conflictSummary ?? 'Conflito de horário detectado'}
                                     aria-label={conflictSummary ?? 'Conflito de horário detectado'}
-                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold text-[#B88900] dark:text-[#F9D354] bg-[#F9D354]/15 shrink-0"
+                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold text-[#B88900] dark:text-[#F9D354] bg-[#F9D354]/15 shrink-0 self-start"
                                   >
                                     <AlertTriangle className="h-3 w-3" />
                                     {!isCompact && totalCols <= 2 && <span>Conflito</span>}
@@ -1997,29 +2006,47 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                 )}
                               </div>
 
-                              {!isCompact ? (
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-foreground/75 dark:text-white/75">
-                                  <span className="tabular-nums font-medium">{timeRangeLabel}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="tabular-nums">
-                                    {formatDuration(event.durationMin)}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="truncate">{pillarMeta.shortLabel}</span>
-                                  {recSummary && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="inline-flex items-center gap-0.5 font-medium text-[#8057E3] dark:text-[#C4B0F7] truncate">
-                                        ↻ {recSummary}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="sr-only">
-                                  {timeRangeLabel}, {formatDuration(event.durationMin)}
+                              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
+                                <span className="font-mono tabular-nums font-medium">
+                                  {timeRangeLabel}
                                 </span>
-                              )}
+                                <span aria-hidden="true">•</span>
+                                <span className="font-mono tabular-nums">
+                                  {formatDuration(event.durationMin)}
+                                </span>
+                                {!isCompact && (
+                                  <>
+                                    <span aria-hidden="true">•</span>
+                                    <span className="whitespace-normal break-words">
+                                      {pillarMeta.shortLabel}
+                                    </span>
+                                  </>
+                                )}
+                                {isEvent && (
+                                  <>
+                                    <span aria-hidden="true">•</span>
+                                    <span className="font-semibold uppercase tracking-wide text-[10px] text-[var(--text-main)]">
+                                      Evento
+                                    </span>
+                                  </>
+                                )}
+                                {isTodayPriority && (
+                                  <>
+                                    <span aria-hidden="true">•</span>
+                                    <span className="font-semibold text-[10px] text-[var(--accent)]">
+                                      Top 3
+                                    </span>
+                                  </>
+                                )}
+                                {recSummary && (
+                                  <>
+                                    <span aria-hidden="true">•</span>
+                                    <span className="inline-flex items-center gap-0.5 font-medium text-[var(--accent)]">
+                                      ↻ {recSummary}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
                             </button>
 
                             {!isEvent && !isDone && (
@@ -2031,7 +2058,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                 }}
                                 title="Iniciar Modo Foco (Pomodoro)"
                                 aria-label={`Iniciar Modo Foco para ${task.title}`}
-                                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#8057E3]/20 border border-[#8057E3]/40 text-[#8057E3] dark:text-[#C4B0F7] hover:bg-[#8057E3] hover:text-white transition-colors shrink-0"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-tint)] border border-[var(--accent)]/35 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors shrink-0 self-start"
                               >
                                 <Play className="h-3 w-3 fill-current" />
                               </button>
@@ -2043,7 +2070,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                   )}
                 </div>
 
-                {/* Live "Now" Electric Purple Line (z-30, strictly when selectedDate === today) */}
+                {/* Live "Now" Dynamic Accent Line (z-30, strictly when selectedDate === today) */}
                 {nowIndicatorVisible && (
                   <div
                     aria-hidden="true"
@@ -2051,10 +2078,10 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                     style={{ top: `${nowTopPx}px`, transform: 'translateY(-50%)' }}
                   >
                     <span
-                      className="h-2.5 w-2.5 -ml-[5px] rounded-full bg-[#8057E3] shrink-0"
-                      style={{ boxShadow: '0 0 10px #8057E3' }}
+                      className="h-2.5 w-2.5 -ml-[5px] rounded-full bg-[var(--accent)] shrink-0"
+                      style={{ boxShadow: '0 0 10px var(--accent)' }}
                     />
-                    <div className="h-[1.5px] flex-1 bg-[#8057E3]" />
+                    <div className="h-[1.5px] flex-1 bg-[var(--accent)]" />
                   </div>
                 )}
               </div>
@@ -2076,7 +2103,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               <button
                 type="button"
                 onClick={() => handleUnscheduleTask(inspectingTask)}
-                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-input bg-transparent px-3 py-2 text-xs font-medium text-muted-foreground hover:border-destructive/50 hover:text-destructive transition-colors shrink-0"
+                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-transparent px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:border-destructive/50 hover:text-destructive transition-colors shrink-0"
               >
                 <Unlink className="h-3.5 w-3.5" />
                 <span>Remover horário</span>
@@ -2084,14 +2111,14 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               <button
                 type="button"
                 onClick={() => setInspectingTaskId(null)}
-                className="rounded-xl border border-input bg-transparent px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+                className="rounded-xl border border-[var(--card-border)] bg-transparent px-3.5 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 form="timeline-reschedule-form"
-                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-all shrink-0"
+                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white shadow-sm hover:opacity-90 transition-all shrink-0"
               >
                 Salvar
               </button>
@@ -2101,14 +2128,14 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
       >
         {inspectingTask && (
           <form id="timeline-reschedule-form" onSubmit={handleSaveInspector} className="space-y-4">
-            <div className="rounded-xl border border-border bg-secondary/45 p-3 flex items-center justify-between gap-2.5">
+            <div className="rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3 flex items-start justify-between gap-2.5">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground truncate">
+                <p className="text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
                   {inspectingTask.title}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <PillarBadge pillar={inspectingTask.pillar} compact />
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
                     {formatTimeRange(inspectorStartTime, inspectorDuration)}
                   </span>
                 </div>
@@ -2122,7 +2149,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                     setInspectingTaskId(null);
                     openFocusMode(id);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8057E3] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity shrink-0 self-start"
                 >
                   <Play className="h-3 w-3 fill-current" />
                   <span>Focar</span>

@@ -18,9 +18,9 @@ import {
   addDaysToDateKey,
   formatDateKeyShortPT,
   getChallengeSummary,
+  getResolvedPillarMeta,
   getTodayDateKey,
 } from '../../types/planner';
-import { PillarBadge, PillarSideBar } from '../PillarBadge';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   FieldLabel,
@@ -29,9 +29,6 @@ import {
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
-
 type FilterTab = 'active' | 'completed' | 'archived';
 
 const STATUS_LABELS: Record<ChallengeStatus, string> = {
@@ -39,6 +36,24 @@ const STATUS_LABELS: Record<ChallengeStatus, string> = {
   completed: 'Concluído',
   archived: 'Arquivado',
 };
+
+function computeChallengeStreak(
+  days: ReturnType<typeof getChallengeSummary>['days']
+): number {
+  const eligible = days.filter((d) => !d.isFuture);
+  if (eligible.length === 0) return 0;
+  let idx = eligible.length - 1;
+  // If today is not yet completed, allow counting streak up through yesterday
+  if (eligible[idx].isToday && !eligible[idx].isCompleted) {
+    idx -= 1;
+  }
+  let streak = 0;
+  while (idx >= 0 && eligible[idx].isCompleted) {
+    streak += 1;
+    idx -= 1;
+  }
+  return streak;
+}
 
 export const ChallengesTab: React.FC = () => {
   const {
@@ -62,15 +77,21 @@ export const ChallengesTab: React.FC = () => {
   const [formPillar, setFormPillar] = useState<PillarId>('personal');
   const [formStatus, setFormStatus] = useState<ChallengeStatus>('active');
 
-  const counts = useMemo(
-    () => ({
+  const counts = useMemo(() => {
+    let bestStreak = 0;
+    for (const c of state.challenges) {
+      const summary = getChallengeSummary(c, todayKey);
+      const streak = computeChallengeStreak(summary.days);
+      if (streak > bestStreak) bestStreak = streak;
+    }
+    return {
       active: state.challenges.filter((c) => c.status === 'active').length,
       completed: state.challenges.filter((c) => c.status === 'completed').length,
       archived: state.challenges.filter((c) => c.status === 'archived').length,
       totalCheckins: state.challenges.reduce((sum, c) => sum + c.completedDates.length, 0),
-    }),
-    [state.challenges]
-  );
+      bestStreak,
+    };
+  }, [state.challenges, todayKey]);
 
   const visibleChallenges = useMemo(
     () => state.challenges.filter((c) => c.status === filterStatus),
@@ -126,103 +147,142 @@ export const ChallengesTab: React.FC = () => {
     setSheetOpen(false);
   };
 
+  const filterTabs: { id: FilterTab; label: string; count: number }[] = [
+    { id: 'active', label: 'Ativos', count: counts.active },
+    { id: 'completed', label: 'Concluídos', count: counts.completed },
+    { id: 'archived', label: 'Arquivados', count: counts.archived },
+  ];
+
   return (
-    <div className="space-y-5">
-      {/* Header Banner + KPIs */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-primary shrink-0">
-              <Trophy className="h-4 w-4" />
+    <div className="space-y-6">
+      {/* Header Row */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-widest text-[var(--text-muted)]">
+            DISCIPLINA & SPRINTS
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)]">
+            Desafios
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Ciclos curtos de 7 a 30 dias com grade visual de progresso e check-in diário rápido.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openCreateSheet}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[38px] shrink-0"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Novo Desafio</span>
+        </button>
+      </header>
+
+      {/* Top KPIs */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Desafios Ativos
             </span>
-            <div>
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-                Desafios de Foco
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Sprints pessoais de 7 a 30 dias com grade visual de progresso e check-in de 1 toque
-              </p>
-            </div>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--accent)' }}
+              aria-hidden="true"
+            />
           </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {counts.active}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {counts.archived} arquivados
+          </p>
+        </div>
 
-          <button
-            type="button"
-            onClick={openCreateSheet}
-            className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.98] transition-all duration-150 min-h-[36px] whitespace-nowrap"
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Concluídos
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--lime)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <div
+            className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums"
+            style={{ color: counts.completed > 0 ? 'var(--lime)' : 'var(--text-main)' }}
           >
-            <Plus className="h-4 w-4" />
-            <span>Novo Desafio</span>
-          </button>
+            {counts.completed}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            Ciclos finalizados
+          </p>
         </div>
 
-        {/* 3 Compact KPIs */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">Ativos</span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-foreground tabular-nums">
-              {counts.active}
-            </p>
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Dias Cumpridos
+            </span>
+            <Flame className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
           </div>
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">Concluídos</span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-success tabular-nums">
-              {counts.completed}
-            </p>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {counts.totalCheckins}
           </div>
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">Dias Cumpridos</span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-primary tabular-nums">
-              {counts.totalCheckins}
-            </p>
-          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            Sequência atual máxima: {counts.bestStreak}d
+          </p>
         </div>
+      </section>
 
-        {/* Status Segmented Control */}
-        <div className="flex items-center gap-1 rounded-lg bg-muted p-1 border border-border/60 w-full sm:w-fit">
-          {(
-            [
-              { id: 'active', label: `Ativos (${counts.active})` },
-              { id: 'completed', label: `Concluídos (${counts.completed})` },
-              { id: 'archived', label: `Arquivados (${counts.archived})` },
-            ] as const
-          ).map((tab) => (
+      {/* Status Filter Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {filterTabs.map((tab) => {
+          const active = filterStatus === tab.id;
+          return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setFilterStatus(tab.id)}
-              className={`flex-1 sm:flex-initial rounded-md px-3 py-1.5 text-xs font-medium tabular-nums transition-all duration-150 whitespace-nowrap ${
-                filterStatus === tab.id
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium border transition-colors ${
+                active
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                  : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-75">{tab.count}</span>
             </button>
-          ))}
-        </div>
-      </section>
+          );
+        })}
+      </div>
 
-      {/* Challenges Grid */}
+      {/* Challenges Bento Grid */}
       {visibleChallenges.length === 0 ? (
-        <section className={`${SURFACE_CARD} p-8 text-center space-y-2.5`}>
-          <Trophy className="h-7 w-7 text-muted-foreground/60 mx-auto" />
-          <p className="text-sm font-semibold text-foreground">
-            {filterStatus === 'active'
-              ? 'Nenhum desafio ativo no momento'
-              : filterStatus === 'completed'
-                ? 'Nenhum desafio concluído ainda'
-                : 'Nenhum desafio arquivado'}
-          </p>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            {filterStatus === 'active'
-              ? 'Crie um ciclo curto de 7, 15, 21 ou 30 dias para construir momentum com foco intenso.'
-              : 'Quando você finalizar ou arquivar um ciclo, ele aparecerá organizado aqui.'}
-          </p>
+        <section className="bento rounded-2xl p-10 text-center space-y-3">
+          <Trophy className="h-7 w-7 text-[var(--text-muted)] mx-auto opacity-60" />
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[var(--text-main)]">
+              {filterStatus === 'active'
+                ? 'Nenhum desafio ativo no momento'
+                : filterStatus === 'completed'
+                  ? 'Nenhum desafio concluído ainda'
+                  : 'Nenhum desafio arquivado'}
+            </p>
+            <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto whitespace-normal break-words leading-snug">
+              {filterStatus === 'active'
+                ? 'Crie um ciclo curto de 7, 15, 21 ou 30 dias para construir momentum com foco intenso.'
+                : 'Quando você finalizar ou arquivar um ciclo, ele aparecerá organizado aqui.'}
+            </p>
+          </div>
           {filterStatus === 'active' && (
             <button
               type="button"
               onClick={openCreateSheet}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground shadow-xs hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Criar primeiro desafio</span>
@@ -234,76 +294,103 @@ export const ChallengesTab: React.FC = () => {
           {visibleChallenges.map((challenge) => {
             const summary = getChallengeSummary(challenge, todayKey);
             const endDateKey = addDaysToDateKey(challenge.startDate, summary.totalDays - 1);
+            const streak = computeChallengeStreak(summary.days);
+            const pMeta = getResolvedPillarMeta(challenge.pillarId, state.settings.customPillars);
+            const isFull = summary.percent >= 100;
 
             return (
-              <article key={challenge.id} className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-                {/* Card Top Header */}
+              <article key={challenge.id} className="bento rounded-2xl p-5 space-y-4 h-auto">
+                {/* Card Header: 6px Pillar Dot + Metadata + Edit */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <PillarSideBar pillar={challenge.pillarId} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <PillarBadge pillar={challenge.pillarId} compact />
-                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
-                          <Calendar className="h-3 w-3" />
-                          {formatDateKeyShortPT(challenge.startDate)} →{' '}
-                          {formatDateKeyShortPT(endDateKey)}
-                        </span>
-                      </div>
-                      <h2 className="mt-1.5 text-base font-semibold tracking-tight text-foreground leading-snug">
-                        {challenge.title}
-                      </h2>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditSheet(challenge)}
-                      aria-label={`Editar desafio ${challenge.title}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Progress Bar + Readout + 1-Tap Today Check-in */}
-                <div className="rounded-xl border border-border bg-secondary/65 p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs">
-                      <Flame className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="font-semibold text-foreground tabular-nums">
-                        {summary.completedCount}/{summary.totalDays} dias
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-main)] shrink-0">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: pMeta.hex }}
+                          aria-hidden="true"
+                        />
+                        {pMeta.shortLabel}
                       </span>
-                      <span className="text-muted-foreground tabular-nums">
-                        · {summary.percent}%
+                      <span aria-hidden="true">•</span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Calendar className="h-3 w-3 shrink-0" />
+                        {formatDateKeyShortPT(challenge.startDate)} →{' '}
+                        {formatDateKeyShortPT(endDateKey)}
                       </span>
                       {summary.isInCycle && challenge.status === 'active' && (
-                        <span className="rounded-md bg-[var(--primary-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-primary tabular-nums">
-                          Dia {summary.currentDayNumber}/{summary.totalDays}
-                        </span>
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span className="font-mono font-semibold text-[var(--accent)] tabular-nums">
+                            Dia {summary.currentDayNumber}/{summary.totalDays}
+                          </span>
+                        </>
                       )}
+                    </div>
+
+                    <h2 className="text-[15px] sm:text-base font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                      {challenge.title}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openEditSheet(challenge)}
+                    aria-label={`Editar desafio ${challenge.title}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--text-muted)] hover:border-[var(--card-border)] hover:text-[var(--text-main)] transition-colors shrink-0"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Progress Bar + Streak Readout + Quick Daily Check-in */}
+                <div className="space-y-3 pb-4 border-b border-[var(--card-border)]">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono tabular-nums">
+                      <span className="font-semibold text-[var(--text-main)]">
+                        {summary.completedCount}/{summary.totalDays} dias
+                      </span>
+                      <span className="text-[var(--text-muted)]">•</span>
+                      <span
+                        className="font-semibold"
+                        style={{ color: isFull ? 'var(--lime)' : 'var(--accent)' }}
+                      >
+                        {summary.percent}%
+                      </span>
+                      <span className="text-[var(--text-muted)]">•</span>
+                      <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                        <Flame className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                        <span>{streak}d streak</span>
+                      </span>
                     </div>
 
                     {summary.isInCycle && challenge.status !== 'archived' && (
                       <button
                         type="button"
                         onClick={() => toggleChallengeDate(challenge.id, todayKey)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-all duration-150 min-h-[32px] whitespace-nowrap ${
+                        style={
                           summary.isTodayCompleted
-                            ? 'bg-success-soft text-success border border-success/35'
-                            : 'bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.98]'
+                            ? {
+                                backgroundColor: 'color-mix(in srgb, var(--lime) 14%, transparent)',
+                                borderColor: 'color-mix(in srgb, var(--lime) 45%, transparent)',
+                                color: 'var(--lime)',
+                              }
+                            : undefined
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold border transition-all min-h-[34px] shrink-0 ${
+                          summary.isTodayCompleted
+                            ? ''
+                            : 'border-[var(--accent)] bg-[var(--accent)] text-white hover:opacity-90 active:scale-[0.98]'
                         }`}
                       >
                         {summary.isTodayCompleted ? (
                           <>
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                             <span>Hoje cumprido</span>
                           </>
                         ) : (
                           <>
-                            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                            <Check className="h-3.5 w-3.5 stroke-[2.5] shrink-0" />
                             <span>Check-in de Hoje</span>
                           </>
                         )}
@@ -311,21 +398,22 @@ export const ChallengesTab: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ease-out ${
-                        summary.percent === 100 ? 'bg-success' : 'obsidian-progress-fill'
-                      }`}
-                      style={{ width: `${summary.percent}%` }}
+                      className="h-full rounded-full transition-all duration-300 ease-out"
+                      style={{
+                        width: `${Math.min(100, summary.percent)}%`,
+                        backgroundColor: isFull ? 'var(--lime)' : 'var(--accent)',
+                      }}
                     />
                   </div>
                 </div>
 
                 {/* Contribution Grid: Numbered 1..N squares */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                     <span>Toque em qualquer dia até hoje para marcar ou desmarcar</span>
-                    <span className="tabular-nums">{summary.totalDays} dias</span>
+                    <span className="font-mono tabular-nums">{summary.totalDays}d</span>
                   </div>
 
                   <div className="grid grid-cols-7 gap-1.5">
@@ -346,22 +434,32 @@ export const ChallengesTab: React.FC = () => {
                                   ? ' — Futuro'
                                   : ' — Pendente'
                           }`}
-                          className={`relative flex h-9 sm:h-10 items-center justify-center rounded-lg border text-xs font-semibold tabular-nums transition-all duration-150 ${
+                          style={
                             cell.isCompleted
-                              ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                              ? {
+                                  backgroundColor: isFull ? 'var(--lime)' : 'var(--accent)',
+                                  borderColor: isFull ? 'var(--lime)' : 'var(--accent)',
+                                  color: isFull ? '#050507' : '#FFFFFF',
+                                }
+                              : undefined
+                          }
+                          className={`relative flex h-9 sm:h-10 items-center justify-center rounded-lg border font-mono text-xs font-semibold tabular-nums transition-colors ${
+                            cell.isCompleted
+                              ? ''
                               : cell.isFuture
-                                ? 'bg-muted/35 text-muted-foreground/45 border-border/50 cursor-not-allowed'
-                                : 'bg-background text-foreground border-border hover:border-primary/60 hover:bg-[var(--primary-soft)]/50'
+                                ? 'hatch-cell border-[var(--card-border)] text-[var(--text-muted)] opacity-50 cursor-not-allowed'
+                                : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]'
                           } ${
-                            cell.isToday
-                              ? 'ring-2 ring-primary ring-offset-2 ring-offset-card'
+                            cell.isToday && !cell.isCompleted
+                              ? 'ring-1 ring-[var(--accent)]'
                               : ''
                           }`}
                         >
                           <span>{cell.dayNumber}</span>
                           {cell.isToday && !cell.isCompleted && (
                             <span
-                              className="absolute bottom-1 h-1 w-1 rounded-full bg-primary"
+                              className="absolute bottom-1 h-1 w-1 rounded-full"
+                              style={{ backgroundColor: 'var(--accent)' }}
                               aria-hidden="true"
                             />
                           )}
@@ -371,16 +469,16 @@ export const ChallengesTab: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Subtle Footer Quick Status Actions */}
+                {/* Footer Quick Status Actions */}
                 {challenge.status !== 'archived' && (
-                  <div className="flex items-center justify-between pt-2 border-t border-border text-[11px] text-muted-foreground">
+                  <div className="flex items-center justify-between pt-3 border-t border-[var(--card-border)] text-[11px] text-[var(--text-muted)]">
                     <span>Status: {STATUS_LABELS[challenge.status]}</span>
                     <button
                       type="button"
                       onClick={() => updateChallenge(challenge.id, { status: 'archived' })}
-                      className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                      className="inline-flex items-center gap-1 hover:text-[var(--text-main)] transition-colors"
                     >
-                      <Archive className="h-3 w-3" />
+                      <Archive className="h-3 w-3 shrink-0" />
                       <span>Arquivar ciclo</span>
                     </button>
                   </div>
@@ -413,7 +511,7 @@ export const ChallengesTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -421,7 +519,7 @@ export const ChallengesTab: React.FC = () => {
               type="submit"
               form="challenge-edit-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all duration-150 shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
             >
               {editingChallenge ? 'Salvar Alterações' : 'Iniciar Desafio'}
             </button>
@@ -456,10 +554,10 @@ export const ChallengesTab: React.FC = () => {
                       setCustomDurationMode(false);
                       setFormDuration(days);
                     }}
-                    className={`h-9 rounded-lg border text-xs font-medium tabular-nums transition-colors ${
+                    className={`h-9 rounded-lg border font-mono text-xs font-medium tabular-nums transition-colors ${
                       active
-                        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                        : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
+                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
                     }`}
                   >
                     {days}d
@@ -471,8 +569,8 @@ export const ChallengesTab: React.FC = () => {
                 onClick={() => setCustomDurationMode(true)}
                 className={`h-9 rounded-lg border text-xs font-medium transition-colors ${
                   customDurationMode
-                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                    : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
+                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                    : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
                 }`}
               >
                 Outro
@@ -487,7 +585,7 @@ export const ChallengesTab: React.FC = () => {
                   value={formDuration}
                   onChange={(e) => setFormDuration(Number(e.target.value))}
                   placeholder="Quantidade de dias (1 a 365)"
-                  className="tabular-nums"
+                  className="font-mono tabular-nums"
                 />
               </div>
             )}
@@ -500,7 +598,7 @@ export const ChallengesTab: React.FC = () => {
               type="date"
               value={formStartDate}
               onChange={(e) => setFormStartDate(e.target.value)}
-              className="tabular-nums"
+              className="font-mono tabular-nums"
             />
           </div>
 
@@ -517,16 +615,16 @@ export const ChallengesTab: React.FC = () => {
           {editingChallenge && (
             <div>
               <FieldLabel>Status do ciclo</FieldLabel>
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
                 {(['active', 'completed', 'archived'] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
                     onClick={() => setFormStatus(st)}
-                    className={`rounded-md py-1.5 text-xs font-medium transition-all ${
+                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
                       formStatus === st
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                     }`}
                   >
                     {STATUS_LABELS[st]}
@@ -535,7 +633,6 @@ export const ChallengesTab: React.FC = () => {
               </div>
             </div>
           )}
-
         </form>
       </ResponsiveSheet>
     </div>

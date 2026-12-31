@@ -10,7 +10,7 @@ import {
   Coffee,
   Sun,
   Moon,
-  StickyNote,
+  Apple,
   Repeat,
   ImagePlus,
   Upload,
@@ -40,9 +40,6 @@ import {
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import { DeepLinkInput, FieldLabel, TactileInput } from '../ui/TactileFormControls';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
-
 type MealFieldKey = 'breakfast' | 'lunch' | 'dinner' | 'notes';
 type MealImageFieldKey = 'breakfastImage' | 'lunchImage' | 'dinnerImage';
 type MediaInputMode = 'upload' | 'url';
@@ -56,8 +53,58 @@ interface MediaModalTarget {
   currentImage?: string;
 }
 
+interface MealPeriodMeta {
+  field: MealFieldKey;
+  imageField?: MealImageFieldKey;
+  label: string;
+  timeHint: string;
+  placeholder: string;
+  dotColor: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const MEAL_PERIODS: MealPeriodMeta[] = [
+  {
+    field: 'breakfast',
+    imageField: 'breakfastImage',
+    label: 'Café da manhã',
+    timeHint: 'Manhã',
+    placeholder: 'Adicionar café da manhã...',
+    dotColor: '#F9D354',
+    icon: Coffee,
+  },
+  {
+    field: 'lunch',
+    imageField: 'lunchImage',
+    label: 'Almoço',
+    timeHint: 'Meio-dia',
+    placeholder: 'Definir almoço...',
+    dotColor: 'var(--lime)',
+    icon: Sun,
+  },
+  {
+    field: 'notes',
+    label: 'Lanche',
+    timeHint: 'Tarde • Notas',
+    placeholder: 'Lanche da tarde ou notas de preparo...',
+    dotColor: '#FB7185',
+    icon: Apple,
+  },
+  {
+    field: 'dinner',
+    imageField: 'dinnerImage',
+    label: 'Jantar',
+    timeHint: 'Noite',
+    placeholder: 'Definir jantar...',
+    dotColor: 'var(--accent)',
+    icon: Moon,
+  },
+];
+
 interface InlineMealFieldProps {
   label: string;
+  timeHint?: string;
+  dotColor: string;
   value: string;
   placeholder: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -65,11 +112,13 @@ interface InlineMealFieldProps {
   imageSrc?: string;
   onOpenMedia?: () => void;
   onOpenLightbox?: () => void;
-  thumbnailVariant?: 'today' | 'weekly';
+  variant: 'today' | 'weekly';
 }
 
 const InlineMealField: React.FC<InlineMealFieldProps> = ({
   label,
+  timeHint,
+  dotColor,
   value,
   placeholder,
   icon: Icon,
@@ -77,7 +126,7 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
   imageSrc,
   onOpenMedia,
   onOpenLightbox,
-  thumbnailVariant = 'weekly',
+  variant,
 }) => {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -102,12 +151,10 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
 
   if (editing) {
     return (
-      <div className="space-y-1.5 px-2 py-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-primary">
-            <Icon className="h-3 w-3" />
-            {label}
-          </span>
+      <div className={variant === 'today' ? 'space-y-2.5' : 'py-2.5 space-y-2'}>
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+          <Icon className="h-3.5 w-3.5 shrink-0" />
+          <span>{label}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <input
@@ -126,7 +173,7 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
               }
             }}
             placeholder={placeholder}
-            className="flex-1 min-w-0 h-9 rounded-lg border border-primary bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="flex-1 min-w-0 h-9 rounded-xl border border-[var(--accent)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
             type="button"
@@ -135,7 +182,7 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
               commit();
             }}
             aria-label={`Salvar ${label}`}
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shrink-0"
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-white shrink-0"
           >
             <Check className="h-3.5 w-3.5" />
           </button>
@@ -145,16 +192,28 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
   }
 
   return (
-    <div className="group/meal rounded-lg border border-transparent hover:border-border hover:bg-muted/45 px-2.5 py-2 -mx-0.5 transition-colors">
-      {/* Header row with meal label and discreet photo button */}
-      <div className="flex items-center justify-between gap-2">
+    <div className={variant === 'today' ? 'space-y-3' : 'py-3 first:pt-0 last:pb-0 space-y-2'}>
+      <div
+        className={`flex items-center justify-between gap-2 ${
+          variant === 'today' ? 'pb-2.5 border-b border-[var(--card-border)]' : ''
+        }`}
+      >
         <button
           type="button"
           onClick={startEdit}
-          className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground group-hover/meal:text-primary transition-colors text-left"
+          className="inline-flex flex-wrap items-center gap-1.5 text-left group min-w-0"
         >
-          <Icon className="h-3 w-3" />
-          {label}
+          <span
+            className="h-1.5 w-1.5 rounded-full shrink-0"
+            style={{ backgroundColor: dotColor }}
+            aria-hidden="true"
+          />
+          <span className="text-xs font-semibold text-[var(--text-main)] group-hover:text-[var(--accent)] transition-colors">
+            {label}
+          </span>
+          {timeHint && (
+            <span className="text-[11px] text-[var(--text-muted)]">• {timeHint}</span>
+          )}
         </button>
 
         {onOpenMedia && (
@@ -165,10 +224,10 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
             aria-label={
               imageSrc ? `Alterar ou remover foto de ${label}` : `Adicionar foto para ${label}`
             }
-            className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors shrink-0 ${
+            className={`inline-flex h-6 w-6 items-center justify-center rounded-lg transition-colors shrink-0 ${
               imageSrc
-                ? 'bg-[var(--primary-soft)] text-primary hover:bg-primary/25'
-                : 'text-muted-foreground/70 hover:text-primary hover:bg-accent/70'
+                ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--card-border)]/40'
             }`}
           >
             <ImagePlus className="h-3.5 w-3.5" />
@@ -176,17 +235,18 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
         )}
       </div>
 
-      {/* Content + Optional Thumbnail */}
-      {thumbnailVariant === 'weekly' && imageSrc ? (
-        <div className="mt-1.5 flex sm:flex-col items-start gap-2.5 sm:gap-2">
+      {variant === 'weekly' && imageSrc ? (
+        <div className="flex sm:flex-col items-start gap-2.5 sm:gap-2">
           <button
             type="button"
             onClick={startEdit}
             className="min-w-0 flex-1 sm:w-full text-left focus-visible:outline-none"
           >
             <p
-              className={`text-xs sm:text-[13px] leading-snug ${
-                value.trim() ? 'text-foreground font-medium' : 'text-muted-foreground/65 italic'
+              className={`text-xs sm:text-[13px] whitespace-normal break-words leading-snug ${
+                value.trim()
+                  ? 'text-[var(--text-main)] font-medium'
+                  : 'text-[var(--text-muted)]/70 italic'
               }`}
             >
               {value.trim() || placeholder}
@@ -197,7 +257,7 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
             type="button"
             onClick={onOpenLightbox}
             aria-label={`Ampliar foto de ${label}`}
-            className="group/thumb relative shrink-0 w-16 h-16 sm:w-full sm:h-auto sm:aspect-video sm:max-h-36 overflow-hidden rounded-lg sm:rounded-xl border border-border dark:border-white/10 bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="group/thumb relative shrink-0 w-16 h-16 sm:w-full sm:h-auto sm:aspect-video sm:max-h-32 overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] focus-visible:outline-none"
           >
             <MealThumbnail
               src={imageSrc}
@@ -212,15 +272,17 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
           </button>
         </div>
       ) : (
-        <div className="mt-0.5 space-y-2">
+        <div className="space-y-2.5">
           <button
             type="button"
             onClick={startEdit}
             className="w-full text-left focus-visible:outline-none"
           >
             <p
-              className={`text-xs sm:text-[13px] leading-snug ${
-                value.trim() ? 'text-foreground font-medium' : 'text-muted-foreground/65 italic'
+              className={`text-xs sm:text-sm whitespace-normal break-words leading-snug ${
+                value.trim()
+                  ? 'text-[var(--text-main)] font-medium'
+                  : 'text-[var(--text-muted)]/70 italic'
               }`}
             >
               {value.trim() || placeholder}
@@ -232,7 +294,7 @@ const InlineMealField: React.FC<InlineMealFieldProps> = ({
               type="button"
               onClick={onOpenLightbox}
               aria-label={`Ampliar foto de ${label}`}
-              className="group/thumb relative block w-full aspect-video max-h-32 overflow-hidden rounded-xl border border-border dark:border-white/10 bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="group/thumb relative block w-full aspect-video max-h-32 overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] focus-visible:outline-none"
             >
               <MealThumbnail
                 src={imageSrc}
@@ -302,6 +364,21 @@ export const MealsTab: React.FC = () => {
 
   const todayMeal = mealByDow.get(todayDow);
   const safeShoppingUrl = formatSafeUrl(state.settings.shoppingListUrl);
+
+  const weeklyStats = useMemo(() => {
+    let plannedSlots = 0;
+    let photoCount = 0;
+    for (const m of state.mealPlan) {
+      if (m.breakfast.trim()) plannedSlots += 1;
+      if (m.lunch.trim()) plannedSlots += 1;
+      if (m.notes.trim()) plannedSlots += 1;
+      if (m.dinner.trim()) plannedSlots += 1;
+      if (m.breakfastImage) photoCount += 1;
+      if (m.lunchImage) photoCount += 1;
+      if (m.dinnerImage) photoCount += 1;
+    }
+    return { plannedSlots, totalSlots: 28, photoCount };
+  }, [state.mealPlan]);
 
   const openShoppingUrlSheet = () => {
     setShoppingUrlDraft(state.settings.shoppingListUrl ?? '');
@@ -419,238 +496,183 @@ export const MealsTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header + Shopping Bridge + Week Actions */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-primary shrink-0">
-              <Utensils className="h-4 w-4" />
-            </span>
-            <div>
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-                Cardápio Semanal
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Toque em qualquer refeição para editar ou use o ícone de imagem para adicionar uma foto
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6">
+      {/* Header Row + Actions */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-widest text-[var(--text-muted)]">
+            NUTRIÇÃO & CARDÁPIO
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)]">
+            Refeições
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Organize o cardápio por período com edição inline rápida e fotos de referência.
+          </p>
+        </div>
 
-          {/* Action Controls */}
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            {safeShoppingUrl ? (
-              <div className="flex items-center gap-1">
-                <a
-                  href={safeShoppingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors min-h-[36px] whitespace-nowrap"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Abrir Lista de Compras</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={openShoppingUrlSheet}
-                  title="Editar URL do app de compras"
-                  aria-label="Editar URL do app de compras"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
+        {/* Action Controls */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {safeShoppingUrl ? (
+            <div className="flex items-center gap-1">
+              <a
+                href={safeShoppingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity min-h-[38px]"
+              >
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                <span>Lista de Compras</span>
+              </a>
               <button
                 type="button"
                 onClick={openShoppingUrlSheet}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent/60 hover:border-primary/40 transition-colors min-h-[36px] whitespace-nowrap"
+                title="Editar URL do app de compras"
+                aria-label="Editar URL do app de compras"
+                className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
               >
-                <Link2 className="h-3.5 w-3.5 text-primary" />
-                <span>Link de Compras</span>
+                <Link2 className="h-3.5 w-3.5" />
               </button>
-            )}
-
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={duplicateMealPlanToNote}
-              title="Salva uma cópia datada do cardápio atual em Anotações"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent/60 transition-colors min-h-[36px] whitespace-nowrap"
+              onClick={openShoppingUrlSheet}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors min-h-[38px]"
             >
-              <Copy className="h-3.5 w-3.5 text-primary" />
-              <span>Duplicar Semana</span>
+              <Link2 className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+              <span>Link de Compras</span>
             </button>
+          )}
 
-            {!confirmClear ? (
+          <button
+            type="button"
+            onClick={duplicateMealPlanToNote}
+            title="Salva uma cópia datada do cardápio atual em Anotações"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[38px]"
+          >
+            <Copy className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+            <span>Duplicar Semana</span>
+          </button>
+
+          {!confirmClear ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-destructive hover:border-destructive/40 transition-colors min-h-[38px]"
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              <span>Limpar</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-1.5 min-h-[38px]">
+              <span className="text-[11px] font-medium text-destructive">Limpar tudo?</span>
               <button
                 type="button"
-                onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors min-h-[36px] whitespace-nowrap"
+                onClick={() => {
+                  clearMealPlan();
+                  setConfirmClear(false);
+                }}
+                className="rounded-lg bg-destructive px-2 py-1 text-[11px] font-semibold text-white"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Limpar Cardápio</span>
+                Sim
               </button>
-            ) : (
-              <div className="flex items-center gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1">
-                <span className="text-[11px] font-medium text-destructive">Limpar tudo?</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearMealPlan();
-                    setConfirmClear(false);
-                  }}
-                  className="rounded-md bg-destructive px-2 py-1 text-[11px] font-medium text-white"
-                >
-                  Sim
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(false)}
-                  aria-label="Cancelar limpeza"
-                  className="rounded-md p-1 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                aria-label="Cancelar limpeza"
+                className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
-      </section>
+      </header>
 
-      {/* Featured Card: Cardápio de Hoje */}
+      {/* Featured Modular Period Cards for Today (Café da manhã, Almoço, Lanche, Jantar) */}
       {todayMeal && (
-        <section
-          aria-labelledby="today-meals-heading"
-          className={`${SURFACE_CARD} border-primary/40 bg-card p-4 sm:p-5 space-y-3`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-[var(--primary-soft)] px-2 py-0.5 text-xs font-semibold text-primary">
-                Hoje · {todayMeta?.full}
-              </span>
+        <section aria-labelledby="today-meals-heading" className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h2
                 id="today-meals-heading"
-                className="text-sm sm:text-base font-semibold tracking-tight text-foreground"
+                className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]"
               >
-                Refeições do Dia
+                Cardápio de Hoje
               </h2>
+              <span className="text-xs text-[var(--text-muted)]">
+                • {todayMeta?.full}
+              </span>
             </div>
-            <span className="text-[11px] text-muted-foreground hidden sm:inline">
-              Clique no texto para editar ou na câmera para adicionar foto
+            <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
+              {weeklyStats.plannedSlots}/{weeklyStats.totalSlots} períodos planejados •{' '}
+              {weeklyStats.photoCount} fotos
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 sm:gap-3 pt-1">
-            <div className="rounded-xl border border-border bg-secondary/60 p-2">
-              <InlineMealField
-                label="Café da manhã"
-                value={todayMeal.breakfast}
-                placeholder="Adicionar café da manhã..."
-                icon={Coffee}
-                onSave={(v) => handleUpdateField(todayDow, 'breakfast', v)}
-                imageSrc={todayMeal.breakfastImage}
-                thumbnailVariant="today"
-                onOpenMedia={() =>
-                  openMediaModal(
-                    todayDow,
-                    'breakfastImage',
-                    'Café da manhã',
-                    todayMeal.breakfast,
-                    todayMeta?.full ?? 'Hoje',
-                    todayMeal.breakfastImage
-                  )
-                }
-                onOpenLightbox={() =>
-                  todayMeal.breakfastImage &&
-                  setLightboxPhoto({
-                    src: todayMeal.breakfastImage,
-                    mealLabel: 'Café da manhã',
-                    dishTitle: todayMeal.breakfast,
-                    dayLabel: todayMeta?.full ?? 'Hoje',
-                  })
-                }
-              />
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/60 p-2">
-              <InlineMealField
-                label="Almoço"
-                value={todayMeal.lunch}
-                placeholder="Definir almoço..."
-                icon={Sun}
-                onSave={(v) => handleUpdateField(todayDow, 'lunch', v)}
-                imageSrc={todayMeal.lunchImage}
-                thumbnailVariant="today"
-                onOpenMedia={() =>
-                  openMediaModal(
-                    todayDow,
-                    'lunchImage',
-                    'Almoço',
-                    todayMeal.lunch,
-                    todayMeta?.full ?? 'Hoje',
-                    todayMeal.lunchImage
-                  )
-                }
-                onOpenLightbox={() =>
-                  todayMeal.lunchImage &&
-                  setLightboxPhoto({
-                    src: todayMeal.lunchImage,
-                    mealLabel: 'Almoço',
-                    dishTitle: todayMeal.lunch,
-                    dayLabel: todayMeta?.full ?? 'Hoje',
-                  })
-                }
-              />
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/60 p-2">
-              <InlineMealField
-                label="Jantar"
-                value={todayMeal.dinner}
-                placeholder="Definir jantar..."
-                icon={Moon}
-                onSave={(v) => handleUpdateField(todayDow, 'dinner', v)}
-                imageSrc={todayMeal.dinnerImage}
-                thumbnailVariant="today"
-                onOpenMedia={() =>
-                  openMediaModal(
-                    todayDow,
-                    'dinnerImage',
-                    'Jantar',
-                    todayMeal.dinner,
-                    todayMeta?.full ?? 'Hoje',
-                    todayMeal.dinnerImage
-                  )
-                }
-                onOpenLightbox={() =>
-                  todayMeal.dinnerImage &&
-                  setLightboxPhoto({
-                    src: todayMeal.dinnerImage,
-                    mealLabel: 'Jantar',
-                    dishTitle: todayMeal.dinner,
-                    dayLabel: todayMeta?.full ?? 'Hoje',
-                  })
-                }
-              />
-            </div>
-            <div className="rounded-xl border border-border bg-secondary/60 p-2">
-              <InlineMealField
-                label="Notas / Preparo"
-                value={todayMeal.notes}
-                placeholder="Ex.: Marmitas ou sobras..."
-                icon={StickyNote}
-                onSave={(v) => handleUpdateField(todayDow, 'notes', v)}
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+            {MEAL_PERIODS.map((period) => {
+              const fieldVal = todayMeal[period.field];
+              const imageSrc = period.imageField ? todayMeal[period.imageField] : undefined;
+              return (
+                <article
+                  key={period.field}
+                  className="bento rounded-2xl p-5 flex flex-col justify-between h-auto"
+                >
+                  <InlineMealField
+                    label={period.label}
+                    timeHint={period.timeHint}
+                    dotColor={period.dotColor}
+                    value={fieldVal}
+                    placeholder={period.placeholder}
+                    icon={period.icon}
+                    onSave={(v) => handleUpdateField(todayDow, period.field, v)}
+                    imageSrc={imageSrc}
+                    variant="today"
+                    onOpenMedia={
+                      period.imageField
+                        ? () =>
+                            openMediaModal(
+                              todayDow,
+                              period.imageField!,
+                              period.label,
+                              fieldVal,
+                              todayMeta?.full ?? 'Hoje',
+                              imageSrc
+                            )
+                        : undefined
+                    }
+                    onOpenLightbox={
+                      imageSrc
+                        ? () =>
+                            setLightboxPhoto({
+                              src: imageSrc,
+                              mealLabel: period.label,
+                              dishTitle: fieldVal,
+                              dayLabel: todayMeta?.full ?? 'Hoje',
+                            })
+                        : undefined
+                    }
+                  />
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
 
       {/* 7-Day Weekly Meal Cards (Seg a Dom) */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold tracking-tight text-foreground">
-            Semana Completa (Seg – Dom)
-          </h2>
-          <span className="text-xs text-muted-foreground">Edição rápida inline</span>
+      <section className="space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
+              Semana Completa (Seg – Dom)
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">
+              Toque em qualquer período para editar inline ou replique um dia inteiro
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
@@ -660,49 +682,58 @@ export const MealsTab: React.FC = () => {
             if (!meal) return null;
             const isToday = dow === todayDow;
             const isCopying = copySourceDow === dow;
+            const filledCount = MEAL_PERIODS.filter((p) => meal[p.field].trim().length > 0).length;
 
             return (
               <article
                 key={dow}
-                className={`${SURFACE_CARD} p-4 space-y-2.5 ${
-                  isToday ? 'border-primary/45 ring-1 ring-primary/15' : ''
+                className={`bento rounded-2xl p-5 space-y-3.5 h-auto ${
+                  isToday ? 'ring-1 ring-[var(--accent)]/50' : ''
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: isToday ? 'var(--accent)' : 'var(--text-muted)',
+                      }}
+                      aria-hidden="true"
+                    />
                     <h3
                       className={`text-sm font-semibold ${
-                        isToday ? 'text-primary' : 'text-foreground'
+                        isToday ? 'text-[var(--accent)]' : 'text-[var(--text-main)]'
                       }`}
                     >
                       {dayMeta.full}
                     </h3>
                     {isToday && (
-                      <span className="rounded-sm bg-[var(--primary-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                        Hoje
-                      </span>
+                      <span className="text-[11px] font-medium text-[var(--accent)]">• Hoje</span>
                     )}
+                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      • {filledCount}/4
+                    </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setCopySourceDow(isCopying ? null : dow)}
                     title="Replicar este dia para outros dias da semana"
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors shrink-0 ${
                       isCopying
-                        ? 'bg-[var(--primary-soft)] text-primary'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-accent/60'
+                        ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--card-border)]/40'
                     }`}
                   >
-                    <Repeat className="h-3 w-3" />
+                    <Repeat className="h-3 w-3 shrink-0" />
                     <span>Replicar</span>
                   </button>
                 </div>
 
                 {/* Quick Inline Replicate Strip */}
                 {isCopying && (
-                  <div className="rounded-lg border border-primary/30 bg-[var(--primary-soft)]/40 p-2.5 space-y-2">
-                    <p className="text-[11px] font-medium text-foreground">
+                  <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-tint)] p-3 space-y-2">
+                    <p className="text-[11px] font-medium text-[var(--text-main)]">
                       Copiar cardápio de {dayMeta.full} para:
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -713,7 +744,7 @@ export const MealsTab: React.FC = () => {
                           copyMealDayTo(dow, [nextDow]);
                           setCopySourceDow(null);
                         }}
-                        className="rounded-md bg-card border border-border px-2 py-1 text-[11px] font-medium text-foreground hover:border-primary/50"
+                        className="rounded-lg bg-[var(--card)] border border-[var(--card-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--accent)]"
                       >
                         Dia seguinte
                       </button>
@@ -726,14 +757,14 @@ export const MealsTab: React.FC = () => {
                           copyMealDayTo(dow, weekdays);
                           setCopySourceDow(null);
                         }}
-                        className="rounded-md bg-card border border-border px-2 py-1 text-[11px] font-medium text-foreground hover:border-primary/50"
+                        className="rounded-lg bg-[var(--card)] border border-[var(--card-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--accent)]"
                       >
                         Seg–Sex
                       </button>
                       <button
                         type="button"
                         onClick={() => setCopySourceDow(null)}
-                        className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
+                        className="rounded-lg px-2 py-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)]"
                       >
                         Fechar
                       </button>
@@ -741,98 +772,49 @@ export const MealsTab: React.FC = () => {
                   </div>
                 )}
 
-                <div className="space-y-0.5">
-                  <InlineMealField
-                    label="Café da manhã"
-                    value={meal.breakfast}
-                    placeholder="Opcional — toque para preencher"
-                    icon={Coffee}
-                    onSave={(v) => handleUpdateField(dow, 'breakfast', v)}
-                    imageSrc={meal.breakfastImage}
-                    thumbnailVariant="weekly"
-                    onOpenMedia={() =>
-                      openMediaModal(
-                        dow,
-                        'breakfastImage',
-                        'Café da manhã',
-                        meal.breakfast,
-                        dayMeta.full,
-                        meal.breakfastImage
-                      )
-                    }
-                    onOpenLightbox={() =>
-                      meal.breakfastImage &&
-                      setLightboxPhoto({
-                        src: meal.breakfastImage,
-                        mealLabel: 'Café da manhã',
-                        dishTitle: meal.breakfast,
-                        dayLabel: dayMeta.full,
-                      })
-                    }
-                  />
-                  <InlineMealField
-                    label="Almoço"
-                    value={meal.lunch}
-                    placeholder="Toque para planejar o almoço..."
-                    icon={Sun}
-                    onSave={(v) => handleUpdateField(dow, 'lunch', v)}
-                    imageSrc={meal.lunchImage}
-                    thumbnailVariant="weekly"
-                    onOpenMedia={() =>
-                      openMediaModal(
-                        dow,
-                        'lunchImage',
-                        'Almoço',
-                        meal.lunch,
-                        dayMeta.full,
-                        meal.lunchImage
-                      )
-                    }
-                    onOpenLightbox={() =>
-                      meal.lunchImage &&
-                      setLightboxPhoto({
-                        src: meal.lunchImage,
-                        mealLabel: 'Almoço',
-                        dishTitle: meal.lunch,
-                        dayLabel: dayMeta.full,
-                      })
-                    }
-                  />
-                  <InlineMealField
-                    label="Jantar"
-                    value={meal.dinner}
-                    placeholder="Toque para planejar o jantar..."
-                    icon={Moon}
-                    onSave={(v) => handleUpdateField(dow, 'dinner', v)}
-                    imageSrc={meal.dinnerImage}
-                    thumbnailVariant="weekly"
-                    onOpenMedia={() =>
-                      openMediaModal(
-                        dow,
-                        'dinnerImage',
-                        'Jantar',
-                        meal.dinner,
-                        dayMeta.full,
-                        meal.dinnerImage
-                      )
-                    }
-                    onOpenLightbox={() =>
-                      meal.dinnerImage &&
-                      setLightboxPhoto({
-                        src: meal.dinnerImage,
-                        mealLabel: 'Jantar',
-                        dishTitle: meal.dinner,
-                        dayLabel: dayMeta.full,
-                      })
-                    }
-                  />
-                  <InlineMealField
-                    label="Notas"
-                    value={meal.notes}
-                    placeholder="Ex.: Marmitas ou sobras planejadas"
-                    icon={StickyNote}
-                    onSave={(v) => handleUpdateField(dow, 'notes', v)}
-                  />
+                {/* 4 Periods Separated by Capillary Dividers */}
+                <div className="divide-y divide-[var(--card-border)]">
+                  {MEAL_PERIODS.map((period) => {
+                    const fieldVal = meal[period.field];
+                    const imageSrc = period.imageField ? meal[period.imageField] : undefined;
+                    return (
+                      <InlineMealField
+                        key={period.field}
+                        label={period.label}
+                        dotColor={period.dotColor}
+                        value={fieldVal}
+                        placeholder={period.placeholder}
+                        icon={period.icon}
+                        onSave={(v) => handleUpdateField(dow, period.field, v)}
+                        imageSrc={imageSrc}
+                        variant="weekly"
+                        onOpenMedia={
+                          period.imageField
+                            ? () =>
+                                openMediaModal(
+                                  dow,
+                                  period.imageField!,
+                                  period.label,
+                                  fieldVal,
+                                  dayMeta.full,
+                                  imageSrc
+                                )
+                            : undefined
+                        }
+                        onOpenLightbox={
+                          imageSrc
+                            ? () =>
+                                setLightboxPhoto({
+                                  src: imageSrc,
+                                  mealLabel: period.label,
+                                  dishTitle: fieldVal,
+                                  dayLabel: dayMeta.full,
+                                })
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
                 </div>
               </article>
             );
@@ -847,7 +829,7 @@ export const MealsTab: React.FC = () => {
         title="Foto da Refeição"
         subtitle={
           mediaTarget
-            ? `${mediaTarget.dayLabel} · ${mediaTarget.mealLabel}${
+            ? `${mediaTarget.dayLabel} • ${mediaTarget.mealLabel}${
                 mediaTarget.dishTitle.trim() ? ` — ${mediaTarget.dishTitle.trim()}` : ''
               }`
             : undefined
@@ -859,7 +841,7 @@ export const MealsTab: React.FC = () => {
               <button
                 type="button"
                 onClick={handleRemoveMealImage}
-                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-medium text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors shrink-0"
+                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-destructive hover:border-destructive/40 transition-colors shrink-0"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Remover Imagem</span>
@@ -868,7 +850,7 @@ export const MealsTab: React.FC = () => {
             <button
               type="button"
               onClick={closeMediaModal}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -876,7 +858,7 @@ export const MealsTab: React.FC = () => {
               type="submit"
               form="meal-image-form"
               disabled={compressing || !activePreviewSrc}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-45 disabled:pointer-events-none transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-45 disabled:pointer-events-none transition-opacity shrink-0"
             >
               Salvar Imagem
             </button>
@@ -885,7 +867,7 @@ export const MealsTab: React.FC = () => {
       >
         <form id="meal-image-form" onSubmit={handleSaveMealImage} className="space-y-4">
           {/* Segmented control: Enviar Foto vs Colar URL */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 border border-border/60">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
             <button
               type="button"
               onClick={() => {
@@ -893,10 +875,10 @@ export const MealsTab: React.FC = () => {
                 setMediaError(null);
                 setPreviewImgError(false);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
                 mediaMode === 'upload'
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
               }`}
             >
               <Upload className="h-3.5 w-3.5" />
@@ -909,10 +891,10 @@ export const MealsTab: React.FC = () => {
                 setMediaError(null);
                 setPreviewImgError(false);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
                 mediaMode === 'url'
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
               }`}
             >
               <Link2 className="h-3.5 w-3.5" />
@@ -944,28 +926,28 @@ export const MealsTab: React.FC = () => {
                   void processSelectedFile(file);
                 }}
                 disabled={compressing}
-                className="w-full flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border hover:border-primary/60 bg-secondary/45 hover:bg-secondary/70 px-4 py-6 text-center transition-colors"
+                className="w-full flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--card-border)] hover:border-[var(--accent)] bg-[var(--bg-surface)] px-4 py-6 text-center transition-colors"
               >
                 {compressing ? (
                   <>
-                    <Loader2 className="h-6 w-6 text-primary animate-spin" />
-                    <p className="text-xs font-medium text-foreground">
+                    <Loader2 className="h-6 w-6 text-[var(--accent)] animate-spin" />
+                    <p className="text-xs font-medium text-[var(--text-main)]">
                       Comprimindo imagem para uso local...
                     </p>
                   </>
                 ) : (
                   <>
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-primary">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
                       <Upload className="h-5 w-5" />
                     </span>
                     <div className="space-y-0.5">
-                      <p className="text-xs sm:text-sm font-medium text-foreground">
+                      <p className="text-xs sm:text-sm font-medium text-[var(--text-main)]">
                         {uploadedDataUrl
                           ? 'Escolher outra foto do dispositivo'
                           : 'Toque para enviar ou arraste uma foto'}
                       </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        Redimensionada automaticamente (máx. 600px · WebP/JPEG leve)
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Redimensionada automaticamente (máx. 600px • WebP/JPEG leve)
                       </p>
                     </div>
                   </>
@@ -973,11 +955,11 @@ export const MealsTab: React.FC = () => {
               </button>
 
               {uploadedInfo && uploadedDataUrl && (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-[11px] text-muted-foreground">
-                  <span className="text-foreground font-medium">Imagem otimizada pronta</span>
-                  <span className="tabular-nums">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
+                  <span className="text-[var(--text-main)] font-medium">Imagem otimizada pronta</span>
+                  <span className="font-mono tabular-nums">
                     ~{uploadedInfo.sizeKb} KB
-                    {uploadedInfo.width > 0 ? ` · ${uploadedInfo.width}×${uploadedInfo.height}px` : ''}
+                    {uploadedInfo.width > 0 ? ` • ${uploadedInfo.width}×${uploadedInfo.height}px` : ''}
                   </span>
                 </div>
               )}
@@ -997,7 +979,7 @@ export const MealsTab: React.FC = () => {
                 placeholder="https://images.unsplash.com/..."
                 autoFocus
               />
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[11px] text-[var(--text-muted)]">
                 Cole o link direto de uma foto ou receita. A pré-visualização aparece abaixo.
               </p>
             </div>
@@ -1006,7 +988,7 @@ export const MealsTab: React.FC = () => {
           {mediaError && (
             <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{mediaError}</span>
+              <span className="whitespace-normal break-words leading-snug">{mediaError}</span>
             </div>
           )}
 
@@ -1014,7 +996,7 @@ export const MealsTab: React.FC = () => {
           {activePreviewSrc && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-muted-foreground">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
                   Pré-visualização
                 </span>
                 {previewImgError && (
@@ -1023,9 +1005,9 @@ export const MealsTab: React.FC = () => {
                   </span>
                 )}
               </div>
-              <div className="relative overflow-hidden rounded-xl border border-border dark:border-white/10 bg-secondary/50 aspect-video flex items-center justify-center">
+              <div className="relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] aspect-video flex items-center justify-center">
                 {previewImgError ? (
-                  <div className="flex flex-col items-center gap-1.5 p-4 text-center text-muted-foreground">
+                  <div className="flex flex-col items-center gap-1.5 p-4 text-center text-[var(--text-muted)]">
                     <Utensils className="h-6 w-6 opacity-60" />
                     <p className="text-[11px]">
                       Verifique se a URL aponta diretamente para um arquivo de imagem.
@@ -1064,7 +1046,7 @@ export const MealsTab: React.FC = () => {
                   setLinkSheetOpen(false);
                   showToast('Atalho de compras removido.');
                 }}
-                className="mr-auto rounded-xl border border-border px-3.5 py-2 text-xs font-medium text-muted-foreground hover:text-destructive transition-colors shrink-0"
+                className="mr-auto rounded-xl border border-[var(--card-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-destructive transition-colors shrink-0"
               >
                 Remover
               </button>
@@ -1072,14 +1054,14 @@ export const MealsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setLinkSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="meals-shopping-link-form"
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shrink-0"
             >
               Salvar Atalho
             </button>
@@ -1094,9 +1076,9 @@ export const MealsTab: React.FC = () => {
               onChange={setShoppingUrlDraft}
               placeholder="https://smartcart.app ou keep.google.com/..."
             />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Quando preenchido, um botão de acesso direto "Abrir Lista de Compras" aparecerá no
-              topo da tela de Refeições.
+            <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+              Quando preenchido, um botão de acesso direto "Lista de Compras" aparecerá no topo da
+              tela de Refeições.
             </p>
           </div>
         </form>

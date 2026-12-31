@@ -8,12 +8,10 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
-  CheckCircle2,
-  PauseCircle,
-  Sparkles,
   Pencil,
   FolderPlus,
   Trash2,
+  Calendar,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import {
@@ -29,8 +27,8 @@ import {
   generateId,
   getCurrentQuarter,
   getGoalComputedProgress,
+  getResolvedPillarMeta,
 } from '../../types/planner';
-import { PillarBadge, PillarSideBar } from '../PillarBadge';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   DuplicateActionButton,
@@ -40,27 +38,21 @@ import {
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
-
 const STATUS_META: Record<
   GoalStatus,
-  { label: string; className: string; icon: React.ComponentType<{ className?: string }> }
+  { label: string; dotColor: string }
 > = {
   active: {
     label: 'Ativa',
-    className: 'bg-[var(--primary-soft)] text-primary border border-primary/25',
-    icon: Sparkles,
+    dotColor: 'var(--accent)',
   },
   achieved: {
     label: 'Alcançada',
-    className: 'bg-success-soft text-success border border-success/30',
-    icon: CheckCircle2,
+    dotColor: 'var(--lime)',
   },
   paused: {
     label: 'Pausada',
-    className: 'bg-secondary text-muted-foreground border border-border',
-    icon: PauseCircle,
+    dotColor: 'var(--text-muted)',
   },
 };
 
@@ -111,14 +103,18 @@ export const GoalsTab: React.FC = () => {
   const [projNextAction, setProjNextAction] = useState('');
   const [projStatus, setProjStatus] = useState<ProjectStatus>('waiting');
 
+  const allGoalsForYear = useMemo(
+    () => state.goals.filter((g) => g.year === selectedYear),
+    [state.goals, selectedYear]
+  );
+
   const goalsForYear = useMemo(
     () =>
-      state.goals.filter((g) => {
-        if (g.year !== selectedYear) return false;
+      allGoalsForYear.filter((g) => {
         if (statusFilter !== 'all' && g.status !== statusFilter) return false;
         return true;
       }),
-    [state.goals, selectedYear, statusFilter]
+    [allGoalsForYear, statusFilter]
   );
 
   const projectsByGoalId = useMemo(() => {
@@ -131,6 +127,39 @@ export const GoalsTab: React.FC = () => {
     }
     return map;
   }, [state.projects]);
+
+  const kpis = useMemo(() => {
+    const total = allGoalsForYear.length;
+    const active = allGoalsForYear.filter((g) => g.status === 'active').length;
+    const achieved = allGoalsForYear.filter((g) => g.status === 'achieved').length;
+    const paused = allGoalsForYear.filter((g) => g.status === 'paused').length;
+
+    let milestonesTotal = 0;
+    let milestonesDone = 0;
+    let linkedProjects = 0;
+    let percentSum = 0;
+
+    for (const goal of allGoalsForYear) {
+      const p = getGoalComputedProgress(goal, state.projects);
+      percentSum += p.percent;
+      milestonesTotal += p.milestonesTotal;
+      milestonesDone += p.milestonesDone;
+      linkedProjects += p.projectsCount;
+    }
+
+    const avgPercent = total > 0 ? Math.round(percentSum / total) : 0;
+
+    return {
+      total,
+      active,
+      achieved,
+      paused,
+      avgPercent,
+      milestonesTotal,
+      milestonesDone,
+      linkedProjects,
+    };
+  }, [allGoalsForYear, state.projects]);
 
   const openCreateGoal = (defaultQuarter: GoalQuarter = currentQuarter) => {
     setEditingGoal(null);
@@ -227,90 +256,183 @@ export const GoalsTab: React.FC = () => {
     setInlineMilestoneDrafts((prev) => ({ ...prev, [goalId]: '' }));
   };
 
-  return (
-    <div className="space-y-5">
-      {/* Header Toolbar */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-              Metas Estratégicas
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Progresso calculado automaticamente pelos marcos internos e projetos vinculados
-            </p>
-          </div>
+  const filterOptions: { id: GoalStatus | 'all'; label: string; count: number }[] = [
+    { id: 'all', label: 'Todas', count: kpis.total },
+    { id: 'active', label: 'Ativas', count: kpis.active },
+    { id: 'achieved', label: 'Alcançadas', count: kpis.achieved },
+    { id: 'paused', label: 'Pausadas', count: kpis.paused },
+  ];
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
+  return (
+    <div className="space-y-6">
+      {/* Header Row */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-widest text-[var(--text-muted)]">
+            DIREÇÃO & RESULTADOS
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)]">
+              Metas
+            </h1>
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--card-border)] bg-[var(--card)] p-1">
               <button
                 type="button"
                 onClick={() => setSelectedYear((y) => y - 1)}
                 aria-label="Ano anterior"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-accent transition-colors"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--card-border)]/40 transition-colors"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="px-2 text-xs font-semibold text-foreground tabular-nums">
+              <span className="min-w-[56px] text-center font-mono text-sm font-semibold text-[var(--text-main)] tabular-nums">
                 {selectedYear}
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedYear((y) => y + 1)}
                 aria-label="Próximo ano"
-                className="flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-accent transition-colors"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--card-border)]/40 transition-colors"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-4 w-4" />
               </button>
             </div>
+          </div>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Progresso calculado automaticamente pelos marcos internos e projetos vinculados.
+          </p>
+        </div>
 
-            <button
-              type="button"
-              onClick={() => openCreateGoal(currentQuarter)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors min-h-[36px] whitespace-nowrap"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Nova Meta</span>
-            </button>
+        <button
+          type="button"
+          onClick={() => openCreateGoal(currentQuarter)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[38px] shrink-0"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Nova Meta</span>
+        </button>
+      </header>
+
+      {/* Top KPIs of Overall Progress */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Progresso Geral
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{
+                backgroundColor: kpis.avgPercent >= 100 ? 'var(--lime)' : 'var(--accent)',
+              }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {kpis.avgPercent}%
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-[var(--card-border)] overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${Math.min(100, kpis.avgPercent)}%`,
+                backgroundColor: kpis.avgPercent >= 100 ? 'var(--lime)' : 'var(--accent)',
+              }}
+            />
           </div>
         </div>
 
-        {/* Status Filter */}
-        <div className="flex items-center gap-1 rounded-lg bg-muted p-1 border border-border/60 w-full sm:w-auto sm:inline-flex">
-          {([
-            { id: 'all', label: 'Todas' },
-            { id: 'active', label: 'Ativas' },
-            { id: 'achieved', label: 'Alcançadas' },
-            { id: 'paused', label: 'Pausadas' },
-          ] as const).map((st) => (
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Ativas
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--accent)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {kpis.active}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {kpis.paused} pausadas • {kpis.total} no ano
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Alcançadas
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--lime)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {kpis.achieved}
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {kpis.total > 0 ? Math.round((kpis.achieved / kpis.total) * 100) : 0}% concluídas
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Marcos & Projetos
+            </span>
+            <Layers className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+          </div>
+          <div className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums text-[var(--text-main)]">
+            {kpis.milestonesDone}
+            <span className="text-base text-[var(--text-muted)] font-normal">
+              /{kpis.milestonesTotal}
+            </span>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            {kpis.linkedProjects}{' '}
+            {kpis.linkedProjects === 1 ? 'projeto vinculado' : 'projetos vinculados'}
+          </p>
+        </div>
+      </section>
+
+      {/* Status Filter Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {filterOptions.map((st) => {
+          const active = statusFilter === st.id;
+          return (
             <button
               key={st.id}
               type="button"
               onClick={() => setStatusFilter(st.id)}
-              className={`flex-1 sm:flex-initial rounded-md px-3 py-1.5 text-xs font-medium transition-all duration-150 whitespace-nowrap ${
-                statusFilter === st.id
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium border transition-colors ${
+                active
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                  : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
               }`}
             >
-              {st.label}
+              <span>{st.label}</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-75">{st.count}</span>
             </button>
-          ))}
-        </div>
-      </section>
+          );
+        })}
+      </div>
 
-      {/* Goals Grid */}
+      {/* Goals Bento Grid */}
       {goalsForYear.length === 0 ? (
         <button
           type="button"
           onClick={() => openCreateGoal(currentQuarter)}
-          className="w-full rounded-2xl border border-dashed border-border bg-card p-8 text-center hover:border-primary/50 transition-colors"
+          className="bento w-full rounded-2xl border-dashed p-10 text-center hover:border-[var(--accent)] transition-colors space-y-2"
         >
-          <Flag className="h-7 w-7 text-muted-foreground mx-auto mb-2" />
-          <p className="text-sm font-semibold text-foreground">
+          <Flag className="h-7 w-7 text-[var(--text-muted)] mx-auto opacity-60" />
+          <p className="text-sm font-semibold text-[var(--text-main)]">
             Nenhuma meta encontrada para {selectedYear}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug max-w-md mx-auto">
             Crie uma meta mensurável com sub-marcos e conecte seus projetos de execução.
           </p>
         </button>
@@ -320,44 +442,57 @@ export const GoalsTab: React.FC = () => {
             const linkedProjects = projectsByGoalId.get(goal.id) ?? [];
             const progress = getGoalComputedProgress(goal, state.projects);
             const statusInfo = STATUS_META[goal.status];
-            const StatusIcon = statusInfo.icon;
+            const pillarMeta = getResolvedPillarMeta(goal.pillarId, state.settings.customPillars);
             const projectsExpanded = expandedProjectsGoalId === goal.id;
             const inlineDraft = inlineMilestoneDrafts[goal.id] ?? '';
+            const isCompleted = progress.percent >= 100 || goal.status === 'achieved';
 
             return (
               <article
                 key={goal.id}
-                className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4 ${
-                  goal.status === 'achieved' ? 'border-success/40' : ''
-                }`}
+                className="bento rounded-2xl p-5 space-y-4 h-auto"
               >
-                {/* Top Info */}
-                <div className="flex items-start gap-3">
-                  <PillarSideBar pillar={goal.pillarId} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <PillarBadge pillar={goal.pillarId} compact />
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium ${statusInfo.className}`}
-                      >
-                        <StatusIcon className="h-3 w-3" />
+                {/* Top Info: 6px Status Dot + Metadata (•) + Full Title */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-main)] shrink-0">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: statusInfo.dotColor }}
+                          aria-hidden="true"
+                        />
                         {statusInfo.label}
                       </span>
-                      <span className="text-muted-foreground tabular-nums">
-                        · {goal.quarter === 'YEAR' ? `Anual ${goal.year}` : `${goal.quarter} ${goal.year}`}
+                      <span aria-hidden="true">•</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: pillarMeta.hex }}
+                          aria-hidden="true"
+                        />
+                        <span>{pillarMeta.shortLabel}</span>
+                      </span>
+                      <span aria-hidden="true">•</span>
+                      <span className="font-mono tabular-nums">
+                        {goal.quarter === 'YEAR' ? `Anual ${goal.year}` : `${goal.quarter} ${goal.year}`}
                       </span>
                       {goal.targetDate && (
-                        <span className="text-warning font-medium tabular-nums">
-                          · Prazo {formatDateKeyShortPT(goal.targetDate)}
-                        </span>
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span className="inline-flex items-center gap-1 font-mono font-medium text-[#F9D354] tabular-nums">
+                            <Calendar className="h-3 w-3 shrink-0" />
+                            Prazo {formatDateKeyShortPT(goal.targetDate)}
+                          </span>
+                        </>
                       )}
                     </div>
 
                     <h2
-                      className={`mt-1.5 text-sm sm:text-[15px] font-semibold leading-snug ${
+                      className={`text-[15px] sm:text-base font-semibold whitespace-normal break-words leading-snug ${
                         goal.status === 'achieved'
-                          ? 'line-through text-muted-foreground'
-                          : 'text-foreground'
+                          ? 'line-through text-[var(--text-muted)]'
+                          : 'text-[var(--text-main)]'
                       }`}
                     >
                       {goal.title}
@@ -368,70 +503,75 @@ export const GoalsTab: React.FC = () => {
                     type="button"
                     onClick={() => openEditGoal(goal)}
                     aria-label={`Editar meta ${goal.title}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground shrink-0"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-[var(--text-muted)] hover:border-[var(--card-border)] hover:text-[var(--text-main)] transition-colors shrink-0"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                {/* Auto-Computed Progress Bar */}
-                <div className="rounded-xl border border-border bg-secondary/65 p-3 space-y-2">
+                {/* Auto-Computed Linear Progress Bar */}
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-muted-foreground tabular-nums">
-                      {progress.milestonesDone}/{progress.milestonesTotal} marcos ·{' '}
+                    <span className="text-[var(--text-muted)] font-mono tabular-nums">
+                      {progress.milestonesDone}/{progress.milestonesTotal} marcos •{' '}
                       {progress.projectsCount}{' '}
                       {progress.projectsCount === 1 ? 'projeto' : 'projetos'}
                     </span>
                     <span
-                      className={`text-sm font-semibold tabular-nums ${
-                        progress.percent >= 100 ? 'text-success' : 'text-primary'
-                      }`}
+                      className="font-mono text-sm font-semibold tabular-nums"
+                      style={{ color: isCompleted ? 'var(--lime)' : 'var(--accent)' }}
                     >
                       {progress.percent}%
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        progress.percent >= 100 ? 'bg-success' : 'obsidian-progress-fill'
-                      }`}
-                      style={{ width: `${progress.percent}%` }}
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, progress.percent))}%`,
+                        backgroundColor: isCompleted ? 'var(--lime)' : 'var(--accent)',
+                      }}
                     />
                   </div>
                 </div>
 
-                {/* Internal Milestones Checklist + Quick Add */}
-                <div className="space-y-2">
-                  <span className="block text-xs font-medium text-muted-foreground">
+                {/* Internal Milestones Checklist + Quick Add (Clean Hairline Section) */}
+                <div className="pt-3.5 border-t border-[var(--card-border)] space-y-2.5">
+                  <span className="block text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                     Marcos internos
                   </span>
 
                   {(goal.milestones ?? []).length > 0 && (
-                    <div className="space-y-1.5">
+                    <div className="divide-y divide-[var(--card-border)]">
                       {goal.milestones.map((ms) => (
                         <div
                           key={ms.id}
-                          className="group flex items-center gap-2 rounded-xl border border-border bg-secondary/50 px-2.5 py-2"
+                          className="group flex items-start gap-2.5 py-2 first:pt-0"
                         >
                           <button
                             type="button"
                             onClick={() => toggleGoalMilestone(goal.id, ms.id)}
-                            className="flex flex-1 items-center gap-2.5 text-left min-w-0"
+                            className="flex flex-1 items-start gap-2.5 text-left min-w-0"
                           >
                             <span
-                              className={`flex h-4 w-4 items-center justify-center rounded border shrink-0 transition-colors ${
+                              className="mt-0.5 flex h-4 w-4 items-center justify-center rounded-full border shrink-0 transition-colors"
+                              style={
                                 ms.done
-                                  ? 'bg-success border-success text-[#050507]'
-                                  : 'border-input bg-card'
-                              }`}
+                                  ? {
+                                      backgroundColor: 'var(--lime)',
+                                      borderColor: 'var(--lime)',
+                                      color: '#050507',
+                                    }
+                                  : { borderColor: 'var(--card-hover)' }
+                              }
                             >
                               {ms.done && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                             </span>
                             <span
-                              className={`text-xs font-medium truncate ${
+                              className={`text-xs sm:text-[13px] font-medium whitespace-normal break-words leading-snug flex-1 min-w-0 text-left ${
                                 ms.done
-                                  ? 'line-through text-muted-foreground'
-                                  : 'text-foreground'
+                                  ? 'line-through text-[var(--text-muted)]'
+                                  : 'text-[var(--text-main)]'
                               }`}
                             >
                               {ms.title}
@@ -441,7 +581,7 @@ export const GoalsTab: React.FC = () => {
                             type="button"
                             onClick={() => deleteGoalMilestone(goal.id, ms.id)}
                             aria-label={`Remover marco ${ms.title}`}
-                            className="opacity-60 hover:opacity-100 text-muted-foreground hover:text-destructive p-1"
+                            className="opacity-50 group-hover:opacity-100 text-[var(--text-muted)] hover:text-destructive p-1 transition-opacity shrink-0"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>
@@ -451,7 +591,7 @@ export const GoalsTab: React.FC = () => {
                   )}
 
                   {/* Quick Inline Add Milestone */}
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 pt-1">
                     <input
                       type="text"
                       value={inlineDraft}
@@ -468,13 +608,13 @@ export const GoalsTab: React.FC = () => {
                         }
                       }}
                       placeholder="+ Adicionar sub-marco..."
-                      className="flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="flex-1 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:border-[var(--accent)]"
                     />
                     <button
                       type="button"
                       onClick={() => handleInlineAddMilestone(goal.id)}
                       disabled={!inlineDraft.trim()}
-                      className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40 transition-colors"
+                      className="rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40 transition-colors shrink-0"
                     >
                       Salvar
                     </button>
@@ -482,17 +622,17 @@ export const GoalsTab: React.FC = () => {
                 </div>
 
                 {/* Footer: Linked Projects Expandable + 1-Click Create Linked Project */}
-                <div className="pt-3 border-t border-border space-y-2.5">
+                <div className="pt-3 border-t border-[var(--card-border)] space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() =>
                         setExpandedProjectsGoalId(projectsExpanded ? null : goal.id)
                       }
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
                     >
-                      <Layers className="h-3.5 w-3.5 text-primary" />
-                      <span className="tabular-nums">
+                      <Layers className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                      <span className="font-mono tabular-nums">
                         {linkedProjects.length}{' '}
                         {linkedProjects.length === 1 ? 'projeto vinculado' : 'projetos vinculados'}
                       </span>
@@ -506,45 +646,49 @@ export const GoalsTab: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => openQuickProjectModal(goal)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary-soft)] border border-primary/20 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] transition-colors"
                     >
-                      <FolderPlus className="h-3.5 w-3.5" />
+                      <FolderPlus className="h-3.5 w-3.5 shrink-0" />
                       <span>Criar Projeto vinculado</span>
                     </button>
                   </div>
 
                   {projectsExpanded && (
-                    <div className="space-y-1.5 animate-fade-in">
+                    <div className="divide-y divide-[var(--card-border)] pt-1">
                       {linkedProjects.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-[var(--text-muted)] py-1">
                           Nenhum projeto ligado a esta meta ainda.
                         </p>
                       ) : (
-                        linkedProjects.map((proj) => (
-                          <button
-                            key={proj.id}
-                            type="button"
-                            onClick={() => navigateTo('projects')}
-                            className="w-full rounded-lg border border-border bg-muted/35 p-2.5 text-left hover:border-primary/40 transition-colors"
-                          >
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-semibold text-foreground truncate">
-                                {proj.title}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
-                                {PROJECT_STATUS_LABEL[proj.status]} · {proj.progress}%
-                              </span>
-                            </div>
-                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                              <div
-                                className={`h-full rounded-full ${
-                                  proj.progress >= 100 ? 'bg-success' : 'obsidian-progress-fill'
-                                }`}
-                                style={{ width: `${proj.progress}%` }}
-                              />
-                            </div>
-                          </button>
-                        ))
+                        linkedProjects.map((proj) => {
+                          const projDone = proj.progress >= 100;
+                          return (
+                            <button
+                              key={proj.id}
+                              type="button"
+                              onClick={() => navigateTo('projects')}
+                              className="w-full py-2.5 first:pt-1 last:pb-0 text-left space-y-1.5 group"
+                            >
+                              <div className="flex items-start justify-between gap-2 text-xs">
+                                <span className="font-medium text-[var(--text-main)] whitespace-normal break-words leading-snug flex-1 min-w-0 group-hover:text-[var(--accent)] transition-colors">
+                                  {proj.title}
+                                </span>
+                                <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums shrink-0">
+                                  {PROJECT_STATUS_LABEL[proj.status]} • {proj.progress}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.min(100, proj.progress)}%`,
+                                    backgroundColor: projDone ? 'var(--lime)' : 'var(--accent)',
+                                  }}
+                                />
+                              </div>
+                            </button>
+                          );
+                        })
                       )}
                     </div>
                   )}
@@ -582,7 +726,7 @@ export const GoalsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setGoalModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -590,7 +734,7 @@ export const GoalsTab: React.FC = () => {
               type="submit"
               form="goal-edit-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all duration-150 shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
             >
               {editingGoal ? 'Salvar Alterações' : 'Criar Meta'}
             </button>
@@ -632,22 +776,22 @@ export const GoalsTab: React.FC = () => {
                 max={2035}
                 value={formYear}
                 onChange={(e) => setFormYear(Number(e.target.value) || currentYear)}
-                className="tabular-nums"
+                className="font-mono tabular-nums"
               />
             </div>
 
             <div className="sm:col-span-2">
               <FieldLabel>Período</FieldLabel>
-              <div className="grid grid-cols-5 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+              <div className="grid grid-cols-5 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
                 {QUARTER_META.map((q) => (
                   <button
                     key={q.id}
                     type="button"
                     onClick={() => setFormQuarter(q.id)}
-                    className={`rounded-md py-1.5 text-xs font-medium transition-all duration-150 ${
+                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
                       formQuarter === q.id
-                        ? 'bg-primary text-primary-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                     }`}
                   >
                     {q.shortLabel}
@@ -664,22 +808,22 @@ export const GoalsTab: React.FC = () => {
               type="date"
               value={formTargetDate}
               onChange={(e) => setFormTargetDate(e.target.value)}
-              className="tabular-nums"
+              className="font-mono tabular-nums"
             />
           </div>
 
           <div>
             <FieldLabel>Status</FieldLabel>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
               {(['active', 'achieved', 'paused'] as GoalStatus[]).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setFormStatus(st)}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-all duration-150 ${
+                  className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
                     formStatus === st
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                   }`}
                 >
                   {STATUS_META[st].label}
@@ -708,7 +852,7 @@ export const GoalsTab: React.FC = () => {
                   onClick={() =>
                     setFormMilestones((prev) => prev.filter((m) => m.id !== ms.id))
                   }
-                  className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-destructive shrink-0"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-muted)] hover:text-destructive shrink-0"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -732,13 +876,12 @@ export const GoalsTab: React.FC = () => {
                 type="button"
                 onClick={handleAddDraftMilestone}
                 disabled={!draftMilestoneTitle.trim()}
-                className="h-9 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40 whitespace-nowrap"
+                className="h-9 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] disabled:opacity-40 shrink-0"
               >
                 + Marco
               </button>
             </div>
           </div>
-
         </form>
       </ResponsiveSheet>
 
@@ -756,7 +899,7 @@ export const GoalsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setProjectGoalTarget(null)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -764,7 +907,7 @@ export const GoalsTab: React.FC = () => {
               type="submit"
               form="goal-linked-project-form"
               disabled={!projTitle.trim() || !projNextAction.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all duration-150 shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
             >
               Criar e Vincular Projeto
             </button>
@@ -801,8 +944,8 @@ export const GoalsTab: React.FC = () => {
           </div>
 
           <div>
-            <FieldLabel>Status inicial no Radar Kanban</FieldLabel>
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+            <FieldLabel>Status inicial no Radar</FieldLabel>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
               {(['focus', 'waiting', 'incubator'] as ProjectStatus[]).map((st) => {
                 const blocked = st === 'focus' && focusProjectsCount >= 3;
                 return (
@@ -811,10 +954,10 @@ export const GoalsTab: React.FC = () => {
                     type="button"
                     disabled={blocked}
                     onClick={() => setProjStatus(st)}
-                    className={`rounded-md py-1.5 text-xs font-medium transition-all disabled:opacity-40 ${
+                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
                       projStatus === st
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                     }`}
                   >
                     {PROJECT_STATUS_LABEL[st]}

@@ -1,21 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Home,
-  Plus,
-  CheckCircle2,
-  ExternalLink,
-  Edit3,
   AlertTriangle,
-  Clock,
-  Check,
-  Wrench,
-  Repeat,
-  Sparkles,
   CalendarOff,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Edit3,
+  ExternalLink,
+  Home,
+  Plus,
+  Repeat,
   RotateCcw,
-  X,
+  Sparkles,
+  Wrench,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import {
@@ -41,13 +40,10 @@ import {
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
-
 const HOME_AREAS: HomeArea[] = ['general', 'appliances', 'energy_utilities', 'vehicle_yard'];
 const FREQUENCY_PRESETS = [15, 30, 60, 90, 180, 365] as const;
 
-type HomeTypeFilter = 'all' | 'recurring' | 'one_time' | 'completed';
+type HomeTypeFilter = 'all' | 'pending' | 'recurring' | 'one_time' | 'completed';
 
 function formatCurrencyBRL(value: number): string {
   return new Intl.NumberFormat('pt-BR', {
@@ -68,7 +64,7 @@ export const HomeTab: React.FC = () => {
   const todayKey = getTodayDateKey();
   const [typeFilter, setTypeFilter] = useState<HomeTypeFilter>('all');
   const [areaFilter, setAreaFilter] = useState<'all' | HomeArea>('all');
-  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(true);
 
   // Create / Edit Sheet
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -93,7 +89,6 @@ export const HomeTab: React.FC = () => {
         urgency: getHomeMaintenanceUrgency(item, todayKey),
       }))
       .sort((a, b) => {
-        // Active items sorted by urgency (overdue -> due_soon -> ok -> no_due), completed last by most recent execution
         if (a.completed !== b.completed) return a.completed ? 1 : -1;
         if (a.completed && b.completed) {
           return (b.item.lastDoneDate ?? '').localeCompare(a.item.lastDoneDate ?? '');
@@ -106,24 +101,37 @@ export const HomeTab: React.FC = () => {
   }, [state.homeMaintenances, todayKey]);
 
   const counts = useMemo(() => {
-    const overdue = enrichedList.filter((e) => e.urgency.status === 'overdue').length;
-    const dueSoon = enrichedList.filter((e) => e.urgency.status === 'due_soon').length;
-    const okOrNoDue = enrichedList.filter(
-      (e) => e.urgency.status === 'ok' || e.urgency.status === 'no_due'
+    const overdue = enrichedList.filter(
+      (e) =>
+        !e.completed &&
+        e.urgency.status === 'overdue' &&
+        !(e.kind === 'one_time' && !e.item.nextDueDate)
     ).length;
+    const dueSoon = enrichedList.filter((e) => !e.completed && e.urgency.status === 'due_soon').length;
     const completed = enrichedList.filter((e) => e.completed).length;
     const activeAll = enrichedList.filter((e) => !e.completed).length;
-    const recurring = enrichedList.filter((e) => e.kind === 'recurring').length;
+    const recurring = enrichedList.filter((e) => e.kind === 'recurring' && !e.completed).length;
+    const oneTimeAll = enrichedList.filter((e) => e.kind === 'one_time').length;
     const oneTimeActive = enrichedList.filter((e) => e.kind === 'one_time' && !e.completed).length;
+    const totalCost = enrichedList.reduce(
+      (sum, e) => sum + (typeof e.item.cost === 'number' && Number.isFinite(e.item.cost) ? e.item.cost : 0),
+      0
+    );
+    const costItemsCount = enrichedList.filter(
+      (e) => typeof e.item.cost === 'number' && Number.isFinite(e.item.cost) && e.item.cost > 0
+    ).length;
 
     return {
+      total: enrichedList.length,
       overdue,
       dueSoon,
-      okOrNoDue,
       completed,
       activeAll,
       recurring,
+      oneTimeAll,
       oneTimeActive,
+      totalCost,
+      costItemsCount,
     };
   }, [enrichedList]);
 
@@ -141,12 +149,13 @@ export const HomeTab: React.FC = () => {
       if (e.completed) return false;
       if (typeFilter === 'recurring') return e.kind === 'recurring';
       if (typeFilter === 'one_time') return e.kind === 'one_time';
-      return true;
+      return true; // 'all' | 'pending'
     });
   }, [areaFiltered, typeFilter]);
 
   const visibleCompletedList = useMemo(() => {
-    if (typeFilter === 'recurring') return [];
+    if (typeFilter === 'pending' || typeFilter === 'recurring') return [];
+    if (typeFilter === 'one_time') return areaFiltered.filter((e) => e.completed && e.kind === 'one_time');
     return areaFiltered.filter((e) => e.completed);
   }, [areaFiltered, typeFilter]);
 
@@ -260,105 +269,218 @@ export const HomeTab: React.FC = () => {
     setSheetOpen(false);
   };
 
-  const previewNextDue = useMemo(
-    () => addDaysToDateKey(formLastDone || todayKey, Math.max(1, Math.round(formFreq || 30))),
-    [formLastDone, formFreq, todayKey]
-  );
-
-  const renderCard = (entry: (typeof enrichedList)[number]) => {
+  const renderMaintenanceRow = (entry: (typeof enrichedList)[number]) => {
     const { item, kind, completed, urgency } = entry;
     const isOneTime = kind === 'one_time';
+    const hasNoDue = isOneTime && !completed && !item.nextDueDate;
     const safeUrl = formatSafeUrl(item.externalUrl);
 
-    const statusBadge = completed
-      ? {
-          label: 'Concluída',
-          className:
-            'bg-[#8FD84A]/15 text-[#4d9e14] dark:text-[#8FD84A] border border-[#8FD84A]/30',
-          icon: CheckCircle2,
-        }
-      : urgency.status === 'no_due'
-        ? {
-            label: 'Sem prazo',
-            className: 'bg-secondary text-muted-foreground border border-border',
-            icon: CalendarOff,
-          }
-        : urgency.status === 'overdue'
-          ? {
-              label: `Atrasada (${Math.abs(urgency.daysDiff)}d)`,
-              className:
-                'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/30',
-              icon: AlertTriangle,
-            }
-          : urgency.status === 'due_soon'
-            ? {
-                label:
-                  urgency.daysDiff === 0
-                    ? 'Vence hoje'
-                    : urgency.daysDiff === 1
-                      ? 'Vence amanhã'
-                      : `Vence em ${urgency.daysDiff} dias`,
-                className: 'bg-warning-soft text-warning border border-warning/35',
-                icon: Clock,
-              }
-            : {
-                label: `Em dia (${urgency.daysDiff}d)`,
-                className: 'bg-success-soft text-success border border-success/30',
-                icon: CheckCircle2,
-              };
-    const BadgeIcon = statusBadge.icon;
+    const statusBadge = (() => {
+      if (completed) {
+        return (
+          <span
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium shrink-0"
+            style={{
+              borderColor: 'color-mix(in srgb, var(--lime) 35%, transparent)',
+              backgroundColor: 'color-mix(in srgb, var(--lime) 12%, transparent)',
+              color: 'var(--lime)',
+            }}
+          >
+            <CheckCircle2 className="h-3 w-3 shrink-0" />
+            <span>
+              Realizada em {item.lastDoneDate ? formatDateKeyNumericPT(item.lastDoneDate) : 'Hoje'}
+            </span>
+          </span>
+        );
+      }
+      if (hasNoDue) {
+        return (
+          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] text-[var(--text-muted)] shrink-0">
+            <CalendarOff className="h-3 w-3 shrink-0" />
+            <span>Sem prazo</span>
+          </span>
+        );
+      }
+      if (urgency.status === 'overdue') {
+        const overdueDays = Math.abs(urgency.daysDiff);
+        const overdueLabel =
+          overdueDays === 1 ? 'Atrasada há 1d' : `Atrasada há ${overdueDays}d`;
+        return (
+          <span
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold font-mono shrink-0"
+            style={{
+              borderColor: 'color-mix(in srgb, var(--coral) 40%, transparent)',
+              backgroundColor: 'color-mix(in srgb, var(--coral) 14%, transparent)',
+              color: 'var(--coral)',
+            }}
+          >
+            <AlertTriangle className="h-3 w-3 shrink-0" />
+            <span>{overdueLabel}</span>
+          </span>
+        );
+      }
+      if (urgency.status === 'due_soon') {
+        const soonLabel =
+          urgency.daysDiff === 0
+            ? 'Vence hoje'
+            : urgency.daysDiff === 1
+              ? 'Vence amanhã'
+              : `Em ${urgency.daysDiff}d`;
+        return (
+          <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold font-mono text-amber-400 shrink-0">
+            <Clock className="h-3 w-3 shrink-0" />
+            <span>{soonLabel}</span>
+          </span>
+        );
+      }
+      return (
+        <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+          <Clock className="h-3 w-3 shrink-0" />
+          <span>Em {urgency.daysDiff}d</span>
+        </span>
+      );
+    })();
 
     return (
-      <article
+      <div
         key={item.id}
-        className={`${SURFACE_CARD} p-4 sm:p-5 space-y-3.5 ${completed ? 'opacity-90' : ''}`}
+        className="py-4 first:pt-1 last:pb-0 flex flex-col sm:flex-row sm:items-start justify-between gap-3.5"
       >
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums ${statusBadge.className}`}
-              >
-                <BadgeIcon className="h-3 w-3 shrink-0" />
-                {statusBadge.label}
-              </span>
+        {/* Left: Status Indicator + Full Title + Metadata + Notes (ZERO TRUNCATE) */}
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => {
+              if (completed) {
+                updateHomeMaintenance(item.id, { status: 'pending' });
+              } else {
+                logHomeMaintenanceToday(item.id);
+              }
+            }}
+            aria-label={
+              completed ? `Reabrir manutenção ${item.title}` : `Concluir manutenção ${item.title}`
+            }
+            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all"
+            style={
+              completed
+                ? {
+                    backgroundColor: 'var(--lime)',
+                    borderColor: 'var(--lime)',
+                    color: '#050507',
+                  }
+                : {
+                    borderColor:
+                      urgency.status === 'overdue' ? 'var(--coral)' : 'var(--card-hover)',
+                    backgroundColor: 'transparent',
+                  }
+            }
+          >
+            {completed && <Check className="h-3 w-3 stroke-[3]" />}
+          </button>
 
-              {isOneTime && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#8057E3]/15 text-[#6d42d8] dark:text-[#c4aefb] border border-[#8057E3]/30 px-2 py-0.5 text-[10px] font-semibold">
-                  Única
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-start gap-2">
+              <h3
+                className={`text-sm font-semibold whitespace-normal break-words leading-snug min-w-0 flex-1 ${
+                  completed ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-main)]'
+                }`}
+              >
+                {item.title}
+              </h3>
+            </div>
+
+            {/* Metadata row with bullet separators */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px] text-[var(--text-muted)]">
+              <span className="font-medium text-[var(--text-main)]/85">
+                {HOME_AREA_LABELS[item.area]}
+              </span>
+              <span>•</span>
+              {isOneTime ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--accent-tint)',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                  <span>Única</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-mono">
+                  <Repeat className="h-3 w-3 shrink-0" />
+                  <span>A cada {item.frequencyDays ?? 30}d</span>
                 </span>
               )}
 
-              <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {HOME_AREA_LABELS[item.area]}
-              </span>
+              {!completed && item.nextDueDate && (
+                <>
+                  <span>•</span>
+                  <span className="font-mono">
+                    Previsão {formatDateKeyShortPT(item.nextDueDate)}
+                  </span>
+                </>
+              )}
 
-              {!isOneTime && item.frequencyDays && (
-                <span className="text-[11px] text-muted-foreground tabular-nums">
-                  a cada {item.frequencyDays}d
-                </span>
+              {!isOneTime && item.lastDoneDate && (
+                <>
+                  <span>•</span>
+                  <span>Última em {formatDateKeyNumericPT(item.lastDoneDate)}</span>
+                </>
+              )}
+
+              {typeof item.cost === 'number' && Number.isFinite(item.cost) && item.cost > 0 && (
+                <>
+                  <span>•</span>
+                  <span className="font-mono font-semibold text-[var(--text-main)] tabular-nums">
+                    {formatCurrencyBRL(item.cost)}
+                  </span>
+                </>
               )}
             </div>
 
-            <h2 className="mt-2 text-base font-semibold tracking-tight text-foreground leading-snug">
-              {item.title}
-            </h2>
-
+            {/* Full notes / provider info — ZERO TRUNCATE */}
             {item.notes && (
-              <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">
+              <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-relaxed pt-0.5">
                 {item.notes}
               </p>
             )}
           </div>
+        </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+        {/* Right: Status Badge + Quick Complete + Edit/Delete (shrink-0 self-start) */}
+        <div className="flex flex-wrap sm:flex-col items-start sm:items-end gap-2 shrink-0 self-start">
+          {statusBadge}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!completed ? (
+              <button
+                type="button"
+                onClick={() => logHomeMaintenanceToday(item.id)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-main)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+              >
+                <Check className="h-3.5 w-3.5 shrink-0" />
+                <span>{isOneTime ? 'Marcar como concluída' : 'Registrar hoje'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => updateHomeMaintenance(item.id, { status: 'pending' })}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+              >
+                <RotateCcw className="h-3 w-3 shrink-0" />
+                <span>Reabrir</span>
+              </button>
+            )}
+
             {safeUrl && (
               <a
                 href={safeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Abrir app externo de ${item.title}`}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+                aria-label="Abrir manual ou prestador"
+                title="Abrir link"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface)] transition-colors"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
@@ -367,408 +489,358 @@ export const HomeTab: React.FC = () => {
               type="button"
               onClick={() => openEditSheet(item)}
               aria-label={`Editar ${item.title}`}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors cursor-pointer"
+              title="Editar"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-surface)] transition-colors"
             >
               <Edit3 className="h-3.5 w-3.5" />
             </button>
+            <TwoStepDeleteButton
+              onConfirmDelete={() => deleteHomeMaintenance(item.id)}
+              label={`Excluir ${item.title}`}
+            />
           </div>
         </div>
-
-        {/* Dates / Execution Info Strip */}
-        {isOneTime ? (
-          completed ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8FD84A]/25 bg-[#8FD84A]/[0.06] px-3 py-2.5 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-[#4d9e14] dark:text-[#8FD84A] tabular-nums">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {item.lastDoneDate
-                    ? `Realizada em ${formatDateKeyNumericPT(item.lastDoneDate)}`
-                    : 'Realizada'}
-                </span>
-              </div>
-              {typeof item.cost === 'number' && (
-                <span className="font-semibold text-foreground tabular-nums">
-                  {formatCurrencyBRL(item.cost)}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-secondary/65 p-3 text-xs">
-              <div>
-                <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Prazo previsto
-                </span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {item.nextDueDate ? formatDateKeyShortPT(item.nextDueDate) : 'Sem prazo'}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-                  {typeof item.cost === 'number' ? 'Custo estimado' : 'Modalidade'}
-                </span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {typeof item.cost === 'number'
-                    ? formatCurrencyBRL(item.cost)
-                    : 'Sob demanda'}
-                </span>
-              </div>
-            </div>
-          )
-        ) : (
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-secondary/65 p-3 text-xs">
-            <div>
-              <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-                Última execução
-              </span>
-              <span className="font-semibold text-foreground tabular-nums">
-                {item.lastDoneDate ? formatDateKeyShortPT(item.lastDoneDate) : '—'}
-              </span>
-            </div>
-            <div>
-              <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
-                Próxima prevista
-              </span>
-              <span className="font-semibold text-foreground tabular-nums">
-                {item.nextDueDate ? formatDateKeyShortPT(item.nextDueDate) : 'Sem prazo'}
-              </span>
-            </div>
-            {typeof item.cost === 'number' && (
-              <div className="col-span-2 pt-1.5 border-t border-border/60 flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Custo estimado
-                </span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {formatCurrencyBRL(item.cost)}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Primary Action Button */}
-        {isOneTime ? (
-          completed ? (
-            <button
-              type="button"
-              onClick={() =>
-                updateHomeMaintenance(item.id, {
-                  status: 'pending',
-                  lastDoneDate: undefined,
-                })
-              }
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-accent py-2 px-3 text-xs font-medium transition-all duration-150 min-h-[38px] cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reabrir como pendente</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => logHomeMaintenanceToday(item.id)}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-soft)] text-primary border border-primary/25 hover:bg-primary hover:text-primary-foreground py-2 px-3 text-xs font-medium transition-all duration-150 min-h-[38px] cursor-pointer"
-            >
-              <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-              <span>Marcar como concluída</span>
-            </button>
-          )
-        ) : (
-          <button
-            type="button"
-            onClick={() => logHomeMaintenanceToday(item.id)}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-soft)] text-primary border border-primary/25 hover:bg-primary hover:text-primary-foreground py-2 px-3 text-xs font-medium transition-all duration-150 min-h-[38px] cursor-pointer"
-          >
-            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-            <span>Registrar Execução Hoje</span>
-          </button>
-        )}
-      </article>
+      </div>
     );
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header + Urgency KPIs + Type & Area Filters */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-primary shrink-0">
-              <Home className="h-4 w-4" />
-            </span>
-            <div>
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-                Casa & Manutenções
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Ciclos preventivos recorrentes e manutenções avulsas sem prazo obrigatório
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6 animate-fade-in pb-10">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] uppercase tracking-widest text-[var(--text-muted)] font-mono">
+            CASA &amp; PATRIMÔNIO
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] mt-1 whitespace-normal break-words">
+            Gestão da Casa
+          </h1>
+          <p className="text-sm text-[var(--text-muted)] mt-1 whitespace-normal break-words leading-snug">
+            Controle de manutenções preventivas recorrentes, reparos únicos sem prazo e custos
+          </p>
+        </div>
 
+        <button
+          type="button"
+          onClick={openCreateSheet}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:opacity-90 transition-opacity shrink-0 self-start sm:self-end"
+          style={{ backgroundColor: 'var(--accent)' }}
+        >
+          <Plus className="h-4 w-4" />
+          <span>Nova Manutenção</span>
+        </button>
+      </div>
+
+      {/* Top 4 Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Pendentes / Atrasadas
+            </span>
+            {counts.overdue > 0 && (
+              <span
+                className="font-mono text-[11px] font-semibold shrink-0"
+                style={{ color: 'var(--coral)' }}
+              >
+                {counts.overdue} atrasada{counts.overdue > 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-mono font-semibold text-[var(--text-main)] tabular-nums">
+              {counts.activeAll}
+            </span>
+            <span className="text-xs text-[var(--text-muted)]">ativas</span>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {counts.dueSoon > 0
+              ? `${counts.dueSoon} vencendo nos próximos dias`
+              : 'Sem atrasos fora de prazo'}
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Únicas / Avulsas
+            </span>
+            <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-mono font-semibold text-[var(--text-main)] tabular-nums">
+              {counts.oneTimeActive}
+            </span>
+            <span className="text-xs text-[var(--text-muted)]">pendentes</span>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {counts.oneTimeAll} registradas ({counts.completed} concluídas)
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Recorrentes Ativas
+            </span>
+            <Repeat className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-mono font-semibold text-[var(--text-main)] tabular-nums">
+              {counts.recurring}
+            </span>
+            <span className="text-xs text-[var(--text-muted)]">ciclos</span>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">Preventivas com agenda periódica</p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Custo Registrado
+            </span>
+            <Wrench className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span
+              className="text-xl sm:text-2xl font-mono font-semibold tabular-nums"
+              style={{ color: 'var(--lime)' }}
+            >
+              {formatCurrencyBRL(counts.totalCost)}
+            </span>
+          </div>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {counts.costItemsCount}{' '}
+            {counts.costItemsCount === 1 ? 'item com valor lançado' : 'itens com valor lançado'}
+          </p>
+        </div>
+      </div>
+
+      {/* Filters Row: Status/Type Pills + Area Pills */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'Todas', count: counts.total },
+              { id: 'pending', label: 'Pendentes', count: counts.activeAll },
+              { id: 'recurring', label: 'Recorrentes', count: counts.recurring },
+              { id: 'one_time', label: 'Únicas', count: counts.oneTimeAll },
+              { id: 'completed', label: 'Concluídas', count: counts.completed },
+            ] as const
+          ).map((pill) => {
+            const active = typeFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setTypeFilter(pill.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  active
+                    ? 'text-white border-transparent shadow-sm'
+                    : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
+                }`}
+                style={active ? { backgroundColor: 'var(--accent)' } : undefined}
+              >
+                <span>{pill.label}</span>
+                <span className="font-mono text-[10px] opacity-80">{pill.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={openCreateSheet}
-            className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.98] transition-all duration-150 min-h-[36px] whitespace-nowrap cursor-pointer"
+            onClick={() => setAreaFilter('all')}
+            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              areaFilter === 'all'
+                ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-tint)]'
+                : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
+            }`}
           >
-            <Plus className="h-4 w-4" />
-            <span>Nova Manutenção</span>
+            Todos os ambientes
           </button>
-        </div>
-
-        {/* 4 Semantic Status KPIs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">Atrasadas</span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-rose-500 dark:text-rose-400 tabular-nums">
-              {counts.overdue}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">Vence ≤ 7 dias</span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-warning tabular-nums">
-              {counts.dueSoon}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">
-              Em dia / Sem prazo
-            </span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-success tabular-nums">
-              {counts.okOrNoDue}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border bg-secondary/70 p-3">
-            <span className="text-[11px] font-medium text-muted-foreground">Concluídas</span>
-            <p className="mt-1 text-lg sm:text-xl font-semibold text-[#6d42d8] dark:text-[#c4aefb] tabular-nums">
-              {counts.completed}
-            </p>
-          </div>
-        </div>
-
-        {/* Primary Type / Status Filter Chips */}
-        <div className="space-y-2">
-          <div
-            role="tablist"
-            aria-label="Filtrar por modalidade de manutenção"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {(
-              [
-                { id: 'all', label: 'Todas', count: counts.activeAll },
-                { id: 'recurring', label: 'Recorrentes', count: counts.recurring },
-                { id: 'one_time', label: 'Únicas', count: counts.oneTimeActive },
-                { id: 'completed', label: 'Concluídas', count: counts.completed },
-              ] as const
-            ).map((tab) => {
-              const active = typeFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTypeFilter(tab.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-colors tabular-nums cursor-pointer ${
-                    active
-                      ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                      : 'bg-secondary/60 text-muted-foreground border-border hover:text-foreground hover:bg-secondary'
-                  }`}
-                >
-                  {tab.label} ({tab.count})
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Secondary Area Filter Chips */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setAreaFilter('all')}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium border transition-colors cursor-pointer ${
-                areaFilter === 'all'
-                  ? 'bg-foreground text-background border-foreground'
-                  : 'bg-background text-muted-foreground border-border hover:text-foreground'
-              }`}
-            >
-              Todas áreas
-            </button>
-            {HOME_AREAS.map((area) => (
+          {HOME_AREAS.map((area) => {
+            const active = areaFilter === area;
+            return (
               <button
                 key={area}
                 type="button"
                 onClick={() => setAreaFilter(area)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium border transition-colors cursor-pointer ${
-                  areaFilter === area
-                    ? 'bg-[var(--primary-soft)] text-primary border-primary/40'
-                    : 'bg-background text-muted-foreground border-border hover:text-foreground'
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-tint)]'
+                    : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
                 {HOME_AREA_LABELS[area]}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
-      </section>
+      </div>
 
-      {/* Main Maintenance Cards Grid */}
-      {typeFilter === 'completed' ? (
-        visibleCompletedList.length === 0 ? (
-          <section className={`${SURFACE_CARD} p-8 text-center space-y-2.5`}>
-            <CheckCircle2 className="h-7 w-7 text-muted-foreground/60 mx-auto" />
-            <p className="text-sm font-semibold text-foreground">
-              Nenhuma manutenção única concluída ainda
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Ao concluir uma manutenção avulsa ou registrar um serviço já realizado, ele aparecerá
-              aqui no seu histórico.
-            </p>
-          </section>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-            {visibleCompletedList.map(renderCard)}
-          </div>
-        )
-      ) : (
-        <>
-          {visibleActiveList.length === 0 ? (
-            <section className={`${SURFACE_CARD} p-8 text-center space-y-2.5`}>
-              <Wrench className="h-7 w-7 text-muted-foreground/60 mx-auto" />
-              <p className="text-sm font-semibold text-foreground">
-                {typeFilter === 'one_time'
-                  ? 'Nenhuma manutenção única pendente neste filtro'
-                  : 'Nenhuma manutenção ativa neste filtro'}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {typeFilter === 'one_time'
-                  ? 'Cadastre reparos pontuais ou serviços sob demanda sem precisar definir recorrência ou prazo.'
-                  : 'Adicione ciclos recorrentes (15, 30, 90 ou 180 dias) ou manutenções únicas/avulsas.'}
-              </p>
-            </section>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              {visibleActiveList.map(renderCard)}
+      {/* Modular Active Maintenances List */}
+      {typeFilter !== 'completed' && (
+        <section className="bento rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-1">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span
+                className="flex h-8 w-8 items-center justify-center rounded-xl shrink-0"
+                style={{ backgroundColor: 'var(--accent-tint)', color: 'var(--accent)' }}
+              >
+                <Home className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm sm:text-base font-semibold text-[var(--text-main)] whitespace-normal break-words">
+                  {typeFilter === 'recurring'
+                    ? 'Manutenções Recorrentes'
+                    : typeFilter === 'one_time'
+                      ? 'Reparos & Manutenções Únicas'
+                      : 'Manutenções Ativas e Pendentes'}
+                </h2>
+                <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words">
+                  Ordenadas por urgência; reparos avulsos sem data não entram em atraso
+                </p>
+              </div>
             </div>
-          )}
+            <span className="font-mono text-xs text-[var(--text-muted)] shrink-0">
+              {visibleActiveList.length} {visibleActiveList.length === 1 ? 'item' : 'itens'}
+            </span>
+          </div>
 
-          {/* Collapsible History of Completed One-Time Maintenances */}
-          {visibleCompletedList.length > 0 && (
-            <section className={`${SURFACE_CARD} overflow-hidden`}>
+          {visibleActiveList.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--card-border)] bg-[var(--bg-surface)]/50 px-4 py-8 text-center space-y-2.5">
+              <p className="text-xs text-[var(--text-muted)]">
+                Nenhuma manutenção ativa encontrada para o filtro selecionado.
+              </p>
               <button
                 type="button"
-                onClick={() => setHistoryOpen((prev) => !prev)}
-                aria-expanded={historyOpen}
-                className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-secondary/50 transition-colors cursor-pointer"
+                onClick={openCreateSheet}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white"
+                style={{ backgroundColor: 'var(--accent)' }}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  {historyOpen ? (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                  )}
-                  <span className="text-sm font-semibold text-foreground truncate">
-                    Histórico de Únicas / Concluídas
-                  </span>
-                  <span className="rounded-md bg-[#8FD84A]/15 text-[#4d9e14] dark:text-[#8FD84A] border border-[#8FD84A]/30 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
-                    {visibleCompletedList.length}
-                  </span>
-                </div>
-                <span className="text-[11px] text-muted-foreground shrink-0">
-                  {historyOpen ? 'Recolher' : 'Visualizar'}
-                </span>
+                <Plus className="h-3.5 w-3.5" />
+                <span>Cadastrar manutenção</span>
               </button>
-
-              {historyOpen && (
-                <div className="p-4 sm:p-5 pt-0 border-t border-border/70">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start pt-4">
-                    {visibleCompletedList.map(renderCard)}
-                  </div>
-                </div>
-              )}
-            </section>
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--card-border)]">
+              {visibleActiveList.map(renderMaintenanceRow)}
+            </div>
           )}
-        </>
+        </section>
+      )}
+
+      {/* Modular Completed / History List */}
+      {visibleCompletedList.length > 0 && (
+        <section className="bento rounded-2xl p-5 space-y-3">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span
+                className="flex h-8 w-8 items-center justify-center rounded-xl shrink-0"
+                style={{
+                  backgroundColor: 'color-mix(in srgb, var(--lime) 14%, transparent)',
+                  color: 'var(--lime)',
+                }}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm sm:text-base font-semibold text-[var(--text-main)] whitespace-normal break-words">
+                  Manutenções Concluídas
+                </h2>
+                <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words">
+                  Histórico de serviços avulsos realizados e valores registrados
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                {visibleCompletedList.length}
+              </span>
+              {historyOpen || typeFilter === 'completed' ? (
+                <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              )}
+            </div>
+          </button>
+
+          {(historyOpen || typeFilter === 'completed') && (
+            <div className="divide-y divide-[var(--card-border)] pt-1">
+              {visibleCompletedList.map(renderMaintenanceRow)}
+            </div>
+          )}
+        </section>
+      )}
+
+      {typeFilter === 'completed' && visibleCompletedList.length === 0 && (
+        <section className="bento rounded-2xl p-8 text-center">
+          <p className="text-sm text-[var(--text-muted)]">
+            Nenhuma manutenção concluída registrada ainda.
+          </p>
+        </section>
       )}
 
       {/* Create / Edit Maintenance Sheet */}
       <ResponsiveSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title={
-          editingItem
-            ? 'Editar Manutenção'
-            : formType === 'one_time'
-              ? 'Nova Manutenção Única / Avulsa'
-              : 'Nova Manutenção Preventiva'
-        }
-        subtitle={
-          formType === 'one_time'
-            ? 'Registre um serviço pontual pendente (sem prazo obrigatório) ou já realizado'
-            : 'Configure a frequência em dias para o cálculo automático do próximo vencimento'
-        }
-        maxWidthClass="md:max-w-md"
+        title={editingItem ? 'Editar Manutenção' : 'Nova Manutenção da Casa'}
+        subtitle="Escolha entre manutenção preventiva recorrente ou serviço único/avulso"
+        maxWidthClass="md:max-w-lg"
         footer={
           <>
-            {editingItem && (
-              <div className="mr-auto">
-                <TwoStepDeleteButton
-                  onConfirmDelete={() => {
-                    deleteHomeMaintenance(editingItem.id);
-                    setSheetOpen(false);
-                  }}
-                />
-              </div>
-            )}
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0 cursor-pointer"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] shrink-0"
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="home-maintenance-form"
-              disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all duration-150 shrink-0 cursor-pointer"
+              className="flex-1 sm:flex-none rounded-xl px-5 py-2 text-sm font-semibold text-white shrink-0"
+              style={{ backgroundColor: 'var(--accent)' }}
             >
-              {editingItem ? 'Salvar Alterações' : 'Cadastrar Manutenção'}
+              {editingItem ? 'Salvar Alterações' : 'Adicionar'}
             </button>
           </>
         }
       >
         <form id="home-maintenance-form" onSubmit={handleSave} className="space-y-4">
-          {/* Segmented Control: Recorrente vs Única / Avulsa */}
-          <div>
-            <FieldLabel>Modalidade</FieldLabel>
-            <div
-              role="radiogroup"
-              aria-label="Modalidade da manutenção"
-              className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1 border border-input"
-            >
+          {/* Segmented Control: Recorrente | Única / Avulsa */}
+          <div className="space-y-1.5">
+            <FieldLabel>Tipo de Manutenção</FieldLabel>
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-1">
               <button
                 type="button"
-                role="radio"
-                aria-checked={formType === 'recurring'}
                 onClick={() => setFormType('recurring')}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2.5 text-xs font-medium transition-all duration-150 cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
                   formType === 'recurring'
-                    ? 'bg-card text-foreground border border-border shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'text-white shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
+                style={formType === 'recurring' ? { backgroundColor: 'var(--accent)' } : undefined}
               >
-                <Repeat className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <Repeat className="h-3.5 w-3.5 shrink-0" />
                 <span>Recorrente</span>
               </button>
               <button
                 type="button"
-                role="radio"
-                aria-checked={formType === 'one_time'}
                 onClick={() => setFormType('one_time')}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2.5 text-xs font-medium transition-all duration-150 cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
                   formType === 'one_time'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'text-white shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
+                style={formType === 'one_time' ? { backgroundColor: 'var(--accent)' } : undefined}
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>Única / Avulsa</span>
@@ -777,217 +849,158 @@ export const HomeTab: React.FC = () => {
           </div>
 
           <div>
-            <FieldLabel htmlFor="home-title-input" required>
-              Descrição da manutenção
-            </FieldLabel>
+            <FieldLabel htmlFor="home-title">Título do Serviço ou Item</FieldLabel>
             <TactileInput
-              id="home-title-input"
-              type="text"
-              required
+              id="home-title"
               value={formTitle}
               onChange={(e) => setFormTitle(e.target.value)}
-              placeholder={
-                formType === 'one_time'
-                  ? 'Ex.: Trocar fechadura da sala, Consertar torneira, Pintar parede...'
-                  : 'Ex.: Limpar filtro do ar-condicionado, Calibrar pneus...'
-              }
+              placeholder="Ex.: Limpeza do filtro do ar-condicionado, Trocar torneira da cozinha"
+              required
             />
           </div>
 
-          <div>
-            <FieldLabel>Área / Cômodo</FieldLabel>
-            <select
-              value={formArea}
-              onChange={(e) => setFormArea(e.target.value as HomeArea)}
-              className="w-full h-10 rounded-lg border border-input bg-background px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-            >
-              {HOME_AREAS.map((a) => (
-                <option key={a} value={a}>
-                  {HOME_AREA_LABELS[a]}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <FieldLabel htmlFor="home-area">Ambiente / Categoria</FieldLabel>
+              <select
+                id="home-area"
+                value={formArea}
+                onChange={(e) => setFormArea(e.target.value as HomeArea)}
+                className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] focus:outline-none focus:ring-2"
+              >
+                {HOME_AREAS.map((area) => (
+                  <option key={area} value={area}>
+                    {HOME_AREA_LABELS[area]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="home-cost">Custo Estimado / Real (R$)</FieldLabel>
+              <TactileInput
+                id="home-cost"
+                inputMode="decimal"
+                value={formCost}
+                onChange={(e) => setFormCost(e.target.value)}
+                placeholder="Ex.: 250,00"
+              />
+            </div>
           </div>
 
           {formType === 'recurring' ? (
-            <>
+            <div className="space-y-3 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3.5">
               <div>
-                <FieldLabel>Frequência (em dias)</FieldLabel>
-                <div className="grid grid-cols-6 gap-1.5 mb-2">
-                  {FREQUENCY_PRESETS.map((d) => (
+                <FieldLabel htmlFor="home-freq">Periodicidade (dias)</FieldLabel>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {FREQUENCY_PRESETS.map((days) => (
                     <button
-                      key={d}
+                      key={days}
                       type="button"
-                      onClick={() => setFormFreq(d)}
-                      className={`h-8 rounded-lg border text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
-                        formFreq === d
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-background text-muted-foreground border-border hover:text-foreground'
+                      onClick={() => setFormFreq(days)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-mono font-medium transition-colors ${
+                        formFreq === days
+                          ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-tint)]'
+                          : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)]'
                       }`}
                     >
-                      {d}d
+                      {days}d
                     </button>
                   ))}
                 </div>
                 <TactileInput
+                  id="home-freq"
                   type="number"
                   min={1}
                   max={1825}
                   value={formFreq}
-                  onChange={(e) => setFormFreq(Number(e.target.value))}
-                  className="tabular-nums"
+                  onChange={(e) => setFormFreq(Math.max(1, Number(e.target.value) || 30))}
                 />
               </div>
 
               <div>
-                <FieldLabel
-                  htmlFor="home-last-done"
-                  rightSlot={
-                    <span className="text-[11px] font-medium text-primary tabular-nums">
-                      Próxima: {formatDateKeyShortPT(previewNextDue)}
-                    </span>
-                  }
-                >
-                  Última execução
-                </FieldLabel>
+                <FieldLabel htmlFor="home-last-done">Última Execução</FieldLabel>
                 <TactileInput
                   id="home-last-done"
                   type="date"
                   value={formLastDone}
                   onChange={(e) => setFormLastDone(e.target.value)}
-                  className="tabular-nums"
                 />
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              {/* One-Time Status Selector: Pendente vs Já realizada */}
-              <div>
-                <FieldLabel>Situação</FieldLabel>
-                <div
-                  role="radiogroup"
-                  aria-label="Situação da manutenção única"
-                  className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1 border border-input"
+            <div className="space-y-3 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFormOneTimeStatus('pending')}
+                  className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
+                    formOneTimeStatus === 'pending'
+                      ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-tint)]'
+                      : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)]'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={formOneTimeStatus === 'pending'}
-                    onClick={() => setFormOneTimeStatus('pending')}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-xs font-medium transition-all duration-150 cursor-pointer ${
-                      formOneTimeStatus === 'pending'
-                        ? 'bg-card text-foreground border border-border shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Clock className="h-3.5 w-3.5 shrink-0" />
-                    <span>Pendente / Sob demanda</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={formOneTimeStatus === 'completed'}
-                    onClick={() => {
-                      setFormOneTimeStatus('completed');
-                      if (!formLastDone) setFormLastDone(todayKey);
-                    }}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-xs font-medium transition-all duration-150 cursor-pointer ${
-                      formOneTimeStatus === 'completed'
-                        ? 'bg-[#8FD84A]/20 text-[#4d9e14] dark:text-[#8FD84A] border border-[#8FD84A]/35 shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                    <span>Já realizada</span>
-                  </button>
-                </div>
+                  Pendente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormOneTimeStatus('completed')}
+                  className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
+                    formOneTimeStatus === 'completed'
+                      ? 'border-[var(--lime)] text-[var(--lime)]'
+                      : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  Já Concluída
+                </button>
               </div>
 
               {formOneTimeStatus === 'pending' ? (
                 <div>
-                  <FieldLabel
-                    htmlFor="home-optional-due"
-                    rightSlot={
-                      formNextDue ? (
-                        <button
-                          type="button"
-                          onClick={() => setFormNextDue('')}
-                          className="inline-flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-                        >
-                          <X className="h-3 w-3" />
-                          <span>Limpar</span>
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground">Sem prazo</span>
-                      )
-                    }
-                  >
-                    Data prevista / Prazo
+                  <FieldLabel htmlFor="home-next-due">
+                    Prazo / Data prevista (opcional — deixe vazio para Sem prazo)
                   </FieldLabel>
                   <TactileInput
-                    id="home-optional-due"
+                    id="home-next-due"
                     type="date"
                     value={formNextDue}
                     onChange={(e) => setFormNextDue(e.target.value)}
-                    className="tabular-nums"
                   />
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Opcional — sem prazo pré-estabelecido. Deixe em branco para manter sob demanda
-                    sem alertas de atraso.
-                  </p>
                 </div>
               ) : (
                 <div>
-                  <FieldLabel htmlFor="home-executed-date">Data de execução</FieldLabel>
+                  <FieldLabel htmlFor="home-done-date">Data em que foi realizada</FieldLabel>
                   <TactileInput
-                    id="home-executed-date"
+                    id="home-done-date"
                     type="date"
                     value={formLastDone}
                     onChange={(e) => setFormLastDone(e.target.value)}
-                    className="tabular-nums"
                   />
-                  <p className="mt-1 text-[11px] text-[#4d9e14] dark:text-[#8FD84A]">
-                    Será salva como concluída no histórico de manutenções realizadas.
-                  </p>
                 </div>
               )}
-            </>
+            </div>
           )}
 
-          {/* Optional Cost & Provider / Notes */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <FieldLabel htmlFor="home-cost-input">Custo (R$ · Opcional)</FieldLabel>
-              <TactileInput
-                id="home-cost-input"
-                type="number"
-                min={0}
-                step="0.01"
-                value={formCost}
-                onChange={(e) => setFormCost(e.target.value)}
-                placeholder="Ex.: 250,00"
-                className="tabular-nums"
-              />
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="home-notes-input">Prestador / Obs. (Opcional)</FieldLabel>
-              <TactileInput
-                id="home-notes-input"
-                type="text"
-                value={formNotes}
-                onChange={(e) => setFormNotes(e.target.value)}
-                placeholder="Ex.: Técnico João, peça trocada..."
-              />
-            </div>
+          <div>
+            <FieldLabel htmlFor="home-notes">
+              Prestador, modelo do aparelho ou observações (opcional)
+            </FieldLabel>
+            <textarea
+              id="home-notes"
+              rows={3}
+              value={formNotes}
+              onChange={(e) => setFormNotes(e.target.value)}
+              placeholder="Nome do técnico, telefone, peça usada, garantia..."
+              className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2"
+            />
           </div>
 
           <div>
-            <FieldLabel>Atalho Externo (Opcional)</FieldLabel>
+            <FieldLabel>Link de manual, nota fiscal ou prestador (opcional)</FieldLabel>
             <DeepLinkInput
               value={formUrl}
               onChange={setFormUrl}
-              placeholder="App de inventário, orçamento ou planilha..."
+              placeholder="https://..."
             />
           </div>
         </form>

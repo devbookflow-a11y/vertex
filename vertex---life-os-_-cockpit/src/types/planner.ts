@@ -67,6 +67,8 @@ export type ColorThemeId =
   | 'royal'
   | 'corporate';
 
+export type VertexAccentId = 'purple' | 'lime' | 'amber';
+
 export interface ColorThemeMeta {
   id: ColorThemeId;
   className: string;
@@ -274,9 +276,63 @@ export interface RoutineFlow {
   timeOfDay: RoutineTimeOfDay;
   pillarId: PillarId;
   steps: RoutineStep[];
+  daysOfWeek?: number[]; // 0-6 (Sun..Sat); empty/undefined => daily
   externalUrl?: string;
   lastCompletedAt?: string;
   lastResetDate?: string; // "YYYY-MM-DD" (logical day or logical week Monday key)
+}
+
+export function isRoutineFlowScheduledOnDay(flow: RoutineFlow, dayOfWeek: number): boolean {
+  if (!Array.isArray(flow.daysOfWeek) || flow.daysOfWeek.length === 0 || flow.daysOfWeek.length >= 7) {
+    return true;
+  }
+  return flow.daysOfWeek.includes(dayOfWeek);
+}
+
+export type WellbeingMood = 'tired' | 'stressed' | 'neutral' | 'good' | 'great';
+
+export const DEFAULT_WATER_GOAL_ML = 2500;
+export const DEFAULT_WATER_STEP_ML = 200;
+
+export interface DailyWellbeing {
+  waterMl: number;
+  waterGoalMl: number;
+  waterStepMl?: number;
+  waterHistory?: number[];
+  sleepBedtime?: string; // "HH:MM"
+  sleepWakeTime?: string; // "HH:MM"
+  sleepQuality?: number; // 1..5
+  mood?: WellbeingMood;
+  note?: string;
+}
+
+export function calculateSleepDurationMinutes(
+  bedtime?: string,
+  wakeTime?: string
+): number | null {
+  if (
+    !bedtime ||
+    !wakeTime ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(bedtime) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(wakeTime)
+  ) {
+    return null;
+  }
+  const [bh, bm] = bedtime.split(':').map(Number);
+  const [wh, wm] = wakeTime.split(':').map(Number);
+  const bedMins = bh * 60 + bm;
+  const wakeMins = wh * 60 + wm;
+  let diff = wakeMins - bedMins;
+  if (diff <= 0) diff += 24 * 60;
+  return diff;
+}
+
+export function formatSleepDuration(minutes: number | null): string {
+  if (minutes === null || minutes <= 0) return '—';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}min`;
 }
 
 export const ROUTINE_TIME_LABELS: Record<RoutineTimeOfDay, string> = {
@@ -335,6 +391,147 @@ export interface YearReflection {
     Q4: string;
   };
 }
+
+export type WheelOfLifeAreaId =
+  | 'career'
+  | 'finances'
+  | 'learning'
+  | 'purpose'
+  | 'health'
+  | 'mind'
+  | 'family'
+  | 'leisure';
+
+export type WheelOfLifeMacroPillar = 'productivity' | 'vision' | 'selfcare' | 'lifestyle';
+
+export type WheelOfLifePeriodKey = 'start' | 'mid' | 'end' | 'custom';
+
+export type WheelOfLifeScores = Record<WheelOfLifeAreaId, number>;
+
+export interface WheelOfLifeAreaMeta {
+  id: WheelOfLifeAreaId;
+  label: string;
+  shortLabel: string;
+  radarLines: [string, string?];
+  macroPillar: WheelOfLifeMacroPillar;
+  macroPillarLabel: string;
+  pillarColorHex: string;
+  linkedPillarId: PillarId;
+}
+
+export interface WheelOfLifeSnapshot {
+  id: string;
+  year: number;
+  periodKey: WheelOfLifePeriodKey;
+  label: string;
+  scores: WheelOfLifeScores;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const WHEEL_OF_LIFE_AREAS: WheelOfLifeAreaMeta[] = [
+  {
+    id: 'career',
+    label: 'Carreira & Trabalho',
+    shortLabel: 'Carreira',
+    radarLines: ['Carreira &', 'Trabalho'],
+    macroPillar: 'productivity',
+    macroPillarLabel: 'Produtividade',
+    pillarColorHex: '#8057E3',
+    linkedPillarId: 'focus',
+  },
+  {
+    id: 'finances',
+    label: 'Finanças',
+    shortLabel: 'Finanças',
+    radarLines: ['Finanças'],
+    macroPillar: 'productivity',
+    macroPillarLabel: 'Produtividade',
+    pillarColorHex: '#8057E3',
+    linkedPillarId: 'focus',
+  },
+  {
+    id: 'learning',
+    label: 'Estudos & Crescimento',
+    shortLabel: 'Estudos',
+    radarLines: ['Estudos &', 'Crescimento'],
+    macroPillar: 'vision',
+    macroPillarLabel: 'Visão',
+    pillarColorHex: '#EAB308',
+    linkedPillarId: 'academic',
+  },
+  {
+    id: 'purpose',
+    label: 'Projetos & Propósito',
+    shortLabel: 'Propósito',
+    radarLines: ['Projetos &', 'Propósito'],
+    macroPillar: 'vision',
+    macroPillarLabel: 'Visão',
+    pillarColorHex: '#EAB308',
+    linkedPillarId: 'dev',
+  },
+  {
+    id: 'health',
+    label: 'Saúde & Energia',
+    shortLabel: 'Saúde',
+    radarLines: ['Saúde &', 'Energia'],
+    macroPillar: 'selfcare',
+    macroPillarLabel: 'Autocuidado',
+    pillarColorHex: '#22C55E',
+    linkedPillarId: 'personal',
+  },
+  {
+    id: 'mind',
+    label: 'Mente & Emoções',
+    shortLabel: 'Mente',
+    radarLines: ['Mente &', 'Emoções'],
+    macroPillar: 'selfcare',
+    macroPillarLabel: 'Autocuidado',
+    pillarColorHex: '#22C55E',
+    linkedPillarId: 'personal',
+  },
+  {
+    id: 'family',
+    label: 'Família & Relacionamentos',
+    shortLabel: 'Família',
+    radarLines: ['Família &', 'Relações'],
+    macroPillar: 'lifestyle',
+    macroPillarLabel: 'Estilo de Vida',
+    pillarColorHex: '#38BDF8',
+    linkedPillarId: 'personal',
+  },
+  {
+    id: 'leisure',
+    label: 'Lazer & Hobbies',
+    shortLabel: 'Lazer',
+    radarLines: ['Lazer &', 'Hobbies'],
+    macroPillar: 'lifestyle',
+    macroPillarLabel: 'Estilo de Vida',
+    pillarColorHex: '#38BDF8',
+    linkedPillarId: 'personal',
+  },
+];
+
+export const DEFAULT_WHEEL_OF_LIFE_SCORES: WheelOfLifeScores = {
+  career: 7,
+  finances: 6,
+  learning: 7,
+  purpose: 7,
+  health: 6,
+  mind: 7,
+  family: 8,
+  leisure: 6,
+};
+
+export const WHEEL_OF_LIFE_PERIOD_PRESETS: {
+  key: Exclude<WheelOfLifePeriodKey, 'custom'>;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { key: 'start', label: 'Início do Ano', shortLabel: 'Início' },
+  { key: 'mid', label: 'Meio do Ano', shortLabel: 'Meio' },
+  { key: 'end', label: 'Atual / Fim do Ano', shortLabel: 'Atual' },
+];
 
 export type WishlistCategory =
   | 'setup_tech'
@@ -408,6 +605,14 @@ export interface WorkoutDay {
   completedDates: string[]; // "YYYY-MM-DD"[]
 }
 
+export type WorkoutEffortLevel = 'light' | 'ideal' | 'intense';
+
+export const WORKOUT_EFFORT_LABELS: Record<WorkoutEffortLevel, string> = {
+  light: 'Leve',
+  ideal: 'Ideal',
+  intense: 'Puxado',
+};
+
 export interface WorkoutLog {
   id: string;
   date: string; // "YYYY-MM-DD" (local)
@@ -415,8 +620,43 @@ export interface WorkoutLog {
   workoutName: string;
   completedExercises: number;
   totalExercises: number;
+  completedSets?: number;
+  totalSets?: number;
   durationMinutes?: number;
+  durationSeconds?: number;
+  effortLevel?: WorkoutEffortLevel;
   notes?: string;
+}
+
+export interface ActiveWorkoutSetState {
+  index: number;
+  done: boolean;
+  repsLabel?: string;
+  loadLabel?: string;
+}
+
+export interface ActiveWorkoutExerciseState {
+  id: string;
+  name: string;
+  setsReps?: string;
+  imageUrl?: string;
+  sets: ActiveWorkoutSetState[];
+}
+
+export interface ActiveWorkoutSession {
+  id: string;
+  dayOfWeek: DayOfWeekIndex;
+  workoutTitle: string;
+  workoutFocus: string;
+  dateKey: string;
+  startedAt: number;
+  pausedAt: number | null;
+  accumulatedPausedMs: number;
+  exercises: ActiveWorkoutExerciseState[];
+  activeExerciseId: string | null;
+  restDefaultSeconds: number;
+  restEndsAt: number | null;
+  restDurationSeconds: number;
 }
 
 export interface MealDay {
@@ -749,6 +989,7 @@ export interface AppSettings {
   userName: string;
   theme: 'light' | 'dark';
   colorTheme?: ColorThemeId;
+  accent?: VertexAccentId;
   density?: UiDensity;
   shoppingListUrl?: string;
   readingAppUrl?: string;
@@ -778,6 +1019,7 @@ export interface PlannerState {
   goals: Goal[];
   yearMilestones: YearMilestone[];
   yearReflections: Record<number, YearReflection>;
+  wheelOfLifeSnapshots?: WheelOfLifeSnapshot[];
   wishlist: WishlistItem[];
   challenges: Challenge[];
   workoutPlan: WorkoutDay[];
@@ -790,6 +1032,7 @@ export interface PlannerState {
   ecosystemApps: EcosystemApp[];
   inbox: InboxItem[];
   weeklyReview: WeeklyReviewProgress;
+  dailyWellbeing?: Record<string, DailyWellbeing>;
   updatedAt: string;
 }
 

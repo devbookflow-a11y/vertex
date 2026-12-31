@@ -445,7 +445,7 @@ export const BalanceMetricsPanel: React.FC = () => {
       {/* B + C: Obsidian Charts Row (Vertical Gradient Bars + 3-Accent Donut Ring) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* B. Vertical Bar Chart with Electric Purple Gradient & Dark Tooltip */}
-        <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-7 bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Consistência & Ritmo</h3>
@@ -535,7 +535,7 @@ export const BalanceMetricsPanel: React.FC = () => {
         </div>
 
         {/* C. Circular Progress Ring / Donut combining #8FD84A, #8057E3, #F9D354 */}
-        <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-5 bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Status das Entregas</h3>
@@ -669,7 +669,7 @@ export const BalanceMetricsPanel: React.FC = () => {
       </div>
 
       {/* D. Equilíbrio por Pilar (Horizontal Bars + Interactive Dark Tooltip + Blind Spot) */}
-      <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-4">
+      <div className="bento rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-foreground">Equilíbrio por Pilar</h3>
@@ -715,7 +715,7 @@ export const BalanceMetricsPanel: React.FC = () => {
                         aria-hidden="true"
                       />
                       <span
-                        className={`font-medium truncate ${
+                        className={`font-medium whitespace-normal break-words leading-snug ${
                           isZero ? 'text-muted-foreground' : 'text-foreground'
                         }`}
                       >

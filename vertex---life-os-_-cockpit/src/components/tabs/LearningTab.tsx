@@ -18,8 +18,8 @@ import {
   LearningStatus,
   PillarId,
   formatSafeUrl,
+  getResolvedPillarMeta,
 } from '../../types/planner';
-import { PillarBadge, PillarSideBar } from '../PillarBadge';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   DeepLinkInput,
@@ -28,9 +28,6 @@ import {
   TactileInput,
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
-
-const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
 
 type StatusFilter = 'all' | LearningStatus;
 type TypeFilter = 'all' | LearningItemType;
@@ -43,6 +40,12 @@ const LEARNING_TYPES: LearningItemType[] = [
 ];
 
 const LEARNING_STATUSES: LearningStatus[] = ['in_progress', 'queue', 'completed'];
+
+function getStatusDotColor(status: LearningStatus): string {
+  if (status === 'completed') return 'var(--lime)';
+  if (status === 'in_progress') return 'var(--accent)';
+  return 'var(--text-muted)';
+}
 
 export const LearningTab: React.FC = () => {
   const {
@@ -75,15 +78,18 @@ export const LearningTab: React.FC = () => {
 
   const safeReadingAppUrl = formatSafeUrl(state.settings.readingAppUrl);
 
-  const counts = useMemo(
-    () => ({
-      all: state.learningItems.length,
-      in_progress: state.learningItems.filter((i) => i.status === 'in_progress').length,
-      queue: state.learningItems.filter((i) => i.status === 'queue').length,
-      completed: state.learningItems.filter((i) => i.status === 'completed').length,
-    }),
-    [state.learningItems]
-  );
+  const metrics = useMemo(() => {
+    const items = state.learningItems;
+    const all = items.length;
+    const in_progress = items.filter((i) => i.status === 'in_progress').length;
+    const queue = items.filter((i) => i.status === 'queue').length;
+    const completed = items.filter((i) => i.status === 'completed').length;
+    const avgProgress =
+      all > 0
+        ? Math.round(items.reduce((sum, item) => sum + item.progressPercent, 0) / all)
+        : 0;
+    return { all, in_progress, queue, completed, avgProgress };
+  }, [state.learningItems]);
 
   const filteredItems = useMemo(() => {
     return state.learningItems.filter((item) => {
@@ -158,184 +164,285 @@ export const LearningTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header + Global Reading App Link + Filters */}
-      <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-primary shrink-0">
-              <GraduationCap className="h-4 w-4" />
-            </span>
-            <div>
-              <h1 className="text-base sm:text-lg font-semibold tracking-tight text-foreground">
-                Aprendizado & Estudos
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Cursos, artigos científicos e habilidades em evolução com atalho direto para o Top 3
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6">
+      {/* Header Row */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
+            APRENDIZADO & ESTUDOS
+          </p>
+          <h1 className="hero-heading text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-tight">
+            Aprendizado
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] whitespace-normal break-words leading-snug">
+            Cursos, artigos científicos e habilidades em evolução com atalho direto para o Top 3.
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            {safeReadingAppUrl ? (
-              <div className="flex items-center gap-1">
-                <a
-                  href={safeReadingAppUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-accent/60 hover:border-primary/40 transition-colors min-h-[36px] whitespace-nowrap"
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-primary" />
-                  <span>App de Leitura</span>
-                  <ExternalLink className="h-3 w-3 text-muted-foreground" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReadingUrlDraft(state.settings.readingAppUrl ?? '');
-                    setReadingLinkOpen(true);
-                  }}
-                  aria-label="Editar link do app de leitura"
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {safeReadingAppUrl ? (
+            <div className="inline-flex items-center gap-1">
+              <a
+                href={safeReadingAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3.5 py-2 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[38px]"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                <span>App de Leitura</span>
+                <ExternalLink className="h-3 w-3 text-[var(--text-muted)] shrink-0" />
+              </a>
               <button
                 type="button"
                 onClick={() => {
                   setReadingUrlDraft(state.settings.readingAppUrl ?? '');
                   setReadingLinkOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors min-h-[36px] whitespace-nowrap"
+                aria-label="Editar link do app de leitura"
+                className="flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors shrink-0"
               >
-                <Link2 className="h-3.5 w-3.5 text-primary" />
-                <span>App de Leitura</span>
+                <Link2 className="h-3.5 w-3.5" />
               </button>
-            )}
-
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={openCreateSheet}
-              className="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.98] transition-all duration-150 min-h-[36px] whitespace-nowrap"
+              onClick={() => {
+                setReadingUrlDraft(state.settings.readingAppUrl ?? '');
+                setReadingLinkOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[38px]"
             >
-              <Plus className="h-4 w-4" />
-              <span>Novo Estudo</span>
+              <Link2 className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+              <span>App de Leitura</span>
             </button>
+          )}
+
+          <button
+            type="button"
+            onClick={openCreateSheet}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[38px]"
+          >
+            <Plus className="h-4 w-4 shrink-0" />
+            <span>Novo Estudo</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Top KPI Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Em Andamento
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--accent)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {metrics.in_progress}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            de {metrics.all} {metrics.all === 1 ? 'item' : 'itens'}
+          </p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Concluídos
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--lime)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <p
+            className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums"
+            style={{ color: metrics.completed > 0 ? 'var(--lime)' : 'var(--text-main)' }}
+          >
+            {metrics.completed}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">trilhas finalizadas</p>
+        </div>
+
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Progresso Médio
+          </span>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {metrics.avgProgress}%
+          </p>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${metrics.avgProgress}%`,
+                backgroundColor:
+                  metrics.avgProgress >= 100 ? 'var(--lime)' : 'var(--accent)',
+              }}
+            />
           </div>
         </div>
 
-        {/* Status Segmented Control + Type Filters */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1 rounded-lg bg-muted p-1 border border-border/60 w-full sm:w-auto overflow-x-auto">
-            {(
-              [
-                { id: 'all', label: `Todos (${counts.all})` },
-                { id: 'in_progress', label: `Em Andamento (${counts.in_progress})` },
-                { id: 'queue', label: `Na Fila (${counts.queue})` },
-                { id: 'completed', label: `Concluídos (${counts.completed})` },
-              ] as const
-            ).map((tab) => (
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Na Fila
+            </span>
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--text-muted)' }}
+              aria-hidden="true"
+            />
+          </div>
+          <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
+            {metrics.queue}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)]">próximos estudos</p>
+        </div>
+      </section>
+
+      {/* Filter Bar */}
+      <section className="bento rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'Todos', count: metrics.all },
+              { id: 'in_progress', label: 'Em Andamento', count: metrics.in_progress },
+              { id: 'queue', label: 'Na Fila', count: metrics.queue },
+              { id: 'completed', label: 'Concluídos', count: metrics.completed },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`flex-1 sm:flex-initial rounded-md px-2.5 py-1.5 text-xs font-medium tabular-nums whitespace-nowrap transition-all ${
-                  statusFilter === tab.id
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors ${
+                  active
+                    ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40'
+                    : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
                 }`}
               >
-                {tab.label}
+                {tab.id !== 'all' && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: getStatusDotColor(tab.id) }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{tab.label}</span>
+                <span className="font-mono text-[11px] opacity-80 tabular-nums">{tab.count}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--card-border)]">
+          <button
+            type="button"
+            onClick={() => setTypeFilter('all')}
+            className={`rounded-full px-3 py-1 text-[11px] font-medium border transition-colors ${
+              typeFilter === 'all'
+                ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]'
+                : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
+            }`}
+          >
+            Todos os tipos
+          </button>
+          {LEARNING_TYPES.map((type) => (
             <button
+              key={type}
               type="button"
-              onClick={() => setTypeFilter('all')}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium border transition-colors ${
-                typeFilter === 'all'
-                  ? 'bg-foreground text-background border-foreground'
-                  : 'bg-background text-muted-foreground border-border hover:text-foreground'
+              onClick={() => setTypeFilter(type)}
+              className={`rounded-full px-3 py-1 text-[11px] font-medium border transition-colors ${
+                typeFilter === type
+                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40'
+                  : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
               }`}
             >
-              Todos os tipos
+              {LEARNING_TYPE_LABELS[type]}
             </button>
-            {LEARNING_TYPES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setTypeFilter(type)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium border transition-colors ${
-                  typeFilter === type
-                    ? 'bg-[var(--primary-soft)] text-primary border-primary/40'
-                    : 'bg-background text-muted-foreground border-border hover:text-foreground'
-                }`}
-              >
-                {LEARNING_TYPE_LABELS[type]}
-              </button>
-            ))}
-          </div>
+          ))}
         </div>
       </section>
 
       {/* Learning Cards Grid */}
       {filteredItems.length === 0 ? (
-        <section className={`${SURFACE_CARD} p-8 text-center space-y-2.5`}>
-          <GraduationCap className="h-7 w-7 text-muted-foreground/60 mx-auto" />
-          <p className="text-sm font-semibold text-foreground">
+        <section className="bento rounded-2xl p-10 text-center space-y-3">
+          <GraduationCap className="h-7 w-7 text-[var(--text-muted)] opacity-60 mx-auto" />
+          <p className="text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
             Nenhum item de aprendizado encontrado neste filtro
           </p>
-          <p className="text-xs text-muted-foreground">
-            Cadastre cursos, artigos científicos ou habilidades práticas para acompanhar o avanço.
+          <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug max-w-md mx-auto">
+            Cadastre cursos, livros, artigos científicos ou habilidades práticas para acompanhar o
+            avanço.
           </p>
+          <button
+            type="button"
+            onClick={openCreateSheet}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Adicionar estudo</span>
+          </button>
         </section>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           {filteredItems.map((item) => {
             const safeUrl = formatSafeUrl(item.externalUrl);
-            const statusStyle =
-              item.status === 'completed'
-                ? 'bg-success-soft text-success border border-success/30'
-                : item.status === 'in_progress'
-                  ? 'bg-[var(--primary-soft)] text-primary border border-primary/25'
-                  : 'bg-secondary text-muted-foreground border border-border';
+            const pillar = getResolvedPillarMeta(item.pillarId, state.settings.customPillars);
+            const isComplete = item.status === 'completed' || item.progressPercent >= 100;
 
             return (
-              <article key={item.id} className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4`}>
-                {/* Top Header */}
+              <article
+                key={item.id}
+                className="bento rounded-2xl p-5 flex flex-col gap-4 h-auto"
+              >
+                {/* Header: Status Dot + Metadata + Title + Actions */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <PillarSideBar pillar={item.pillarId} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <PillarBadge pillar={item.pillarId} compact />
-                        <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                          {LEARNING_TYPE_LABELS[item.type]}
-                        </span>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-main)]">
                         <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${statusStyle}`}
-                        >
-                          {LEARNING_STATUS_LABELS[item.status]}
-                        </span>
-                      </div>
-                      <h2 className="mt-1.5 text-base font-semibold tracking-tight text-foreground leading-snug">
-                        {item.title}
-                      </h2>
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: getStatusDotColor(item.status) }}
+                          aria-hidden="true"
+                        />
+                        <span>{LEARNING_STATUS_LABELS[item.status]}</span>
+                      </span>
+                      <span aria-hidden="true">•</span>
+                      <span>{LEARNING_TYPE_LABELS[item.type]}</span>
+                      <span aria-hidden="true">•</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: pillar.hex }}
+                          aria-hidden="true"
+                        />
+                        <span>{pillar.shortLabel}</span>
+                      </span>
                     </div>
+
+                    <h2 className="text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                      {item.title}
+                    </h2>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {safeUrl && (
                       <a
                         href={safeUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Abrir material de ${item.title}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--card-hover)] transition-colors"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
@@ -344,24 +451,21 @@ export const LearningTab: React.FC = () => {
                       type="button"
                       onClick={() => openEditSheet(item)}
                       aria-label={`Editar ${item.title}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                {/* Progress Bar + Interactive Slider + Quick +10% */}
-                <div className="rounded-xl border border-border bg-secondary/65 p-3 space-y-2">
+                {/* Progress Bar + Quick +10% + Range Slider */}
+                <div className="space-y-2 pt-3.5 border-t border-[var(--card-border)]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Progresso atual
-                    </span>
+                    <span className="text-xs text-[var(--text-muted)]">Progresso</span>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`text-xs font-semibold tabular-nums ${
-                          item.progressPercent >= 100 ? 'text-success' : 'text-foreground'
-                        }`}
+                        className="font-mono text-xs font-semibold tabular-nums"
+                        style={{ color: isComplete ? 'var(--lime)' : 'var(--text-main)' }}
                       >
                         {item.progressPercent}%
                       </span>
@@ -373,21 +477,24 @@ export const LearningTab: React.FC = () => {
                               progressPercent: Math.min(100, item.progressPercent + 10),
                             })
                           }
-                          className="rounded-lg bg-card border border-border px-2 py-0.5 text-[11px] font-semibold text-primary hover:border-primary/50 hover:bg-[var(--primary-soft)] transition-colors tabular-nums"
+                          className="rounded-lg border border-[var(--card-border)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-tint)] hover:border-[var(--accent)]/40 transition-colors tabular-nums"
                         >
                           +10%
                         </button>
                       )}
                     </div>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--card-border)]">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        item.progressPercent >= 100 ? 'bg-success' : 'obsidian-progress-fill'
-                      }`}
-                      style={{ width: `${item.progressPercent}%` }}
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${item.progressPercent}%`,
+                        backgroundColor: isComplete ? 'var(--lime)' : 'var(--accent)',
+                      }}
                     />
                   </div>
+
                   <input
                     type="range"
                     min={0}
@@ -398,26 +505,27 @@ export const LearningTab: React.FC = () => {
                       updateLearningItem(item.id, { progressPercent: Number(e.target.value) })
                     }
                     aria-label={`Progresso de ${item.title}`}
-                    className="w-full accent-[var(--primary)] cursor-pointer"
+                    className="w-full accent-[var(--accent)] cursor-pointer"
                   />
                 </div>
 
-                {/* Next Action + 1-Tap Send to Today Top 3 */}
-                <div className="rounded-xl border border-border bg-secondary/50 p-3 space-y-2.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                    <Footprints className="h-3.5 w-3.5 text-primary" />
-                    <span>Próximo Passo</span>
+                {/* Next Action + Promote to Today Top 3 */}
+                <div className="pt-3.5 border-t border-[var(--card-border)] space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                    <Footprints className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
+                    <span>Próximo passo</span>
                   </div>
-                  <p className="text-xs sm:text-sm font-medium text-foreground leading-snug">
-                    {item.nextAction.trim() || 'Defina o próximo passo concreto ao editar este estudo.'}
+                  <p className="text-xs sm:text-sm text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                    {item.nextAction.trim() ||
+                      'Defina o próximo passo concreto ao editar este estudo.'}
                   </p>
                   {item.status !== 'completed' && (
                     <button
                       type="button"
                       onClick={() => promoteLearningNextActionToToday(item.id)}
-                      className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary-soft)] text-primary border border-primary/20 hover:bg-primary hover:text-primary-foreground py-2 px-3 text-xs font-medium transition-all duration-150 min-h-[36px]"
+                      className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-tint)] text-[var(--accent)] border border-[var(--accent)]/25 hover:bg-[var(--accent)] hover:text-white py-2 px-3 text-xs font-medium transition-colors min-h-[36px]"
                     >
-                      <ArrowUpRight className="h-3.5 w-3.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                       <span>Enviar para Top 3 de Hoje</span>
                     </button>
                   )}
@@ -449,7 +557,7 @@ export const LearningTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors shrink-0"
             >
               Cancelar
             </button>
@@ -457,7 +565,7 @@ export const LearningTab: React.FC = () => {
               type="submit"
               form="learning-item-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-all shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
             >
               {editingItem ? 'Salvar Alterações' : 'Adicionar Estudo'}
             </button>
@@ -485,7 +593,7 @@ export const LearningTab: React.FC = () => {
               <select
                 value={formType}
                 onChange={(e) => setFormType(e.target.value as LearningItemType)}
-                className="w-full h-10 rounded-lg border border-input bg-background px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="w-full h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
               >
                 {LEARNING_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -499,7 +607,7 @@ export const LearningTab: React.FC = () => {
               <select
                 value={formStatus}
                 onChange={(e) => setFormStatus(e.target.value as LearningStatus)}
-                className="w-full h-10 rounded-lg border border-input bg-background px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="w-full h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
               >
                 {LEARNING_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -523,14 +631,14 @@ export const LearningTab: React.FC = () => {
           <div>
             <FieldLabel
               rightSlot={
-                <span className="text-xs font-semibold text-primary tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[var(--accent)] tabular-nums">
                   {formProgress}%
                 </span>
               }
             >
               Progresso
             </FieldLabel>
-            <div className="rounded-lg bg-muted/40 border border-border px-3.5 py-2.5">
+            <div className="rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3.5 py-2.5">
               <input
                 type="range"
                 min={0}
@@ -538,7 +646,7 @@ export const LearningTab: React.FC = () => {
                 step={5}
                 value={formProgress}
                 onChange={(e) => setFormProgress(Number(e.target.value))}
-                className="w-full accent-[var(--primary)] cursor-pointer"
+                className="w-full accent-[var(--accent)] cursor-pointer"
               />
             </div>
           </div>
@@ -562,7 +670,6 @@ export const LearningTab: React.FC = () => {
               placeholder="https://scholar.google.com/... ou plataforma do curso"
             />
           </div>
-
         </form>
       </ResponsiveSheet>
 
@@ -584,7 +691,7 @@ export const LearningTab: React.FC = () => {
                   setReadingLinkOpen(false);
                   showToast('Atalho removido.');
                 }}
-                className="mr-auto rounded-xl border border-border px-3.5 py-2 text-xs font-medium text-muted-foreground hover:text-destructive transition-colors shrink-0"
+                className="mr-auto rounded-xl border border-[var(--card-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--coral)] transition-colors shrink-0"
               >
                 Remover
               </button>
@@ -592,14 +699,14 @@ export const LearningTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setReadingLinkOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="learning-reading-link-form"
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover shrink-0"
+              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 shrink-0"
             >
               Salvar Atalho
             </button>

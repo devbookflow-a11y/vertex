@@ -20,6 +20,8 @@ import { TaskEditModal } from './components/TaskEditModal';
 import { EcosystemManagerModal } from './components/EcosystemManagerModal';
 import { IcsExportModal } from './components/IcsExportModal';
 import { HolidaysManagerModal } from './components/HolidaysManagerModal';
+import { FocusedWorkoutPlayer } from './components/workouts/FocusedWorkoutPlayer';
+import { ActiveWorkoutResumeBanner } from './components/workouts/ActiveWorkoutResumeBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Toast } from './components/Toast';
 import { PlanningTab } from './components/tabs/PlanningTab';
@@ -97,19 +99,26 @@ const CockpitShell: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-background text-foreground app-shell-root">
-      {/* Fixed Left Grouped Sidebar on Tablet (>= 768px) & Desktop (>= 1024px) */}
+    <div className="relative min-h-screen flex bg-[var(--bg)] text-[var(--text-main)] app-shell-root">
+      {/* Subtle Fixed Ambient Glow at Top */}
+      <div
+        className="fixed inset-x-0 top-0 h-[400px] ambient-glow z-0 pointer-events-none"
+        aria-hidden="true"
+      />
+
+      {/* Fixed Left Inverted Sidebar on Tablet (>= 768px) & Desktop (>= 1024px) */}
       <Sidebar collapsed={isSidebarCollapsed} onToggleCollapse={handleToggleSidebar} />
 
       {/* Main Responsive Content Region */}
       <div
-        className={`flex-1 flex flex-col min-w-0 obsidian-canvas transition-all duration-200 ease-out ${
-          isSidebarCollapsed ? 'md:pl-[68px]' : 'md:pl-60 lg:pl-64'
+        className={`relative z-10 flex-1 flex flex-col min-w-0 obsidian-canvas transition-all duration-200 ease-out ${
+          isSidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-60'
         }`}
       >
         <Header isSidebarCollapsed={isSidebarCollapsed} />
 
         <main className="flex-1 w-full mx-auto max-w-6xl px-4 md:px-6 lg:px-8 pt-[calc(72px+env(safe-area-inset-top))] md:pt-[calc(80px+env(safe-area-inset-top))] lg:pt-5 pb-[calc(110px+env(safe-area-inset-bottom))] md:pb-20 lg:pb-12">
+          <ActiveWorkoutResumeBanner />
           {activeTab === 'planning' && <PlanningTab />}
           {activeTab === 'habits' && <HabitsTab />}
           {activeTab === 'routines' && <RoutinesTab />}
@@ -146,6 +155,7 @@ const CockpitShell: React.FC = () => {
       <EcosystemManagerModal />
       <IcsExportModal />
       <HolidaysManagerModal />
+      <FocusedWorkoutPlayer />
 
       {/* Smartphone Bento Hub Drawer ("Menu" in Bottom Tab Bar) */}
       <MobileHubDrawer />

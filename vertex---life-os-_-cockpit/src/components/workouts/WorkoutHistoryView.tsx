@@ -15,11 +15,13 @@ import { usePlanner } from '../../context/PlannerContext';
 import {
   DAYS_OF_WEEK,
   DayOfWeekIndex,
+  WORKOUT_EFFORT_LABELS,
   formatDateKeyShortPT,
   formatDuration,
   getTodayDateKey,
   parseDateKey,
 } from '../../types/planner';
+import { formatDurationSummaryPT } from '../../utils/workoutSession';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import { DurationSelector, FieldLabel, TactileInput } from '../ui/TactileFormControls';
 
@@ -291,16 +293,31 @@ export const WorkoutHistoryView: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
-                      {typeof log.durationMinutes === 'number' && log.durationMinutes > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
+                      {(typeof log.durationSeconds === 'number' && log.durationSeconds > 0) ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-mono">
+                          <Clock className="h-3 w-3" />
+                          {formatDurationSummaryPT(log.durationSeconds)}
+                        </span>
+                      ) : typeof log.durationMinutes === 'number' && log.durationMinutes > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-mono">
                           <Clock className="h-3 w-3" />
                           {formatDuration(log.durationMinutes)}
                         </span>
-                      )}
+                      ) : null}
                       {completionRatio && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
                           <Dumbbell className="h-3 w-3" />
                           {completionRatio}
+                          {typeof log.totalSets === 'number' && log.totalSets > 0 && (
+                            <span className="font-mono opacity-85">
+                              {' '}· {log.completedSets ?? 0}/{log.totalSets} séries
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {log.effortLevel && (
+                        <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 font-medium text-foreground/85">
+                          Esforço: {WORKOUT_EFFORT_LABELS[log.effortLevel]}
                         </span>
                       )}
                     </div>

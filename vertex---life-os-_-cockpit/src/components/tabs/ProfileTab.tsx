@@ -26,7 +26,7 @@ import { ObsidianKpiCard } from '../ui/ObsidianKpiCard';
 import { BrandLogo } from '../BrandLogo';
 
 const SURFACE_CARD =
-  'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
+  'bento rounded-2xl text-[var(--text-main)] transition-colors duration-150';
 
 const AVATAR_COLOR_OPTIONS = [
   '#8057E3',
@@ -330,9 +330,9 @@ export const ProfileTab: React.FC = () => {
                   <div className="min-w-0">
                     <h2
                       id="profile-identity-heading"
-                      className="text-xl font-semibold tracking-tight text-foreground truncate"
+                      className="hero-heading text-xl sm:text-2xl font-semibold tracking-tight text-foreground whitespace-normal break-words leading-snug"
                     >
-                      {profile.name || 'Usuário Nexus'}
+                      {profile.name || 'Usuário Vertex'}
                     </h2>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {profile.role && (
@@ -636,7 +636,9 @@ export const ProfileTab: React.FC = () => {
                     }}
                   />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-foreground truncate">{pillar.label}</p>
+                    <p className="text-xs font-semibold text-foreground whitespace-normal break-words leading-snug">
+                      {pillar.label}
+                    </p>
                     <p className="text-[11px] text-muted-foreground">
                       Rótulo curto: {pillar.shortLabel}
                     </p>

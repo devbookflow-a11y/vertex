@@ -20,6 +20,7 @@ interface DayActivity {
   dateKey: string;
   inRange: boolean;
   isToday: boolean;
+  isFuture: boolean;
   tasks: number;
   habits: number;
   challenges: number;
@@ -51,6 +52,20 @@ function computeLevel(total: number): 0 | 1 | 2 | 3 | 4 {
   return 4;
 }
 
+function getLevelStyle(level: 0 | 1 | 2 | 3 | 4, isFuture: boolean): React.CSSProperties | undefined {
+  if (isFuture || level === 0) return undefined;
+  const opacityMap: Record<1 | 2 | 3 | 4, number> = {
+    1: 0.28,
+    2: 0.52,
+    3: 0.78,
+    4: 1,
+  };
+  return {
+    backgroundColor: 'var(--accent)',
+    opacity: opacityMap[level],
+  };
+}
+
 function formatActivityBreakdown(day: DayActivity): string {
   const parts: string[] = [];
   if (day.tasks > 0) parts.push(`${day.tasks} ${day.tasks === 1 ? 'tarefa' : 'tarefas'}`);
@@ -60,7 +75,7 @@ function formatActivityBreakdown(day: DayActivity): string {
   if (day.workouts > 0) parts.push(`${day.workouts} ${day.workouts === 1 ? 'treino' : 'treinos'}`);
 
   if (parts.length === 0) return 'Sem registros neste dia';
-  return parts.join(' · ');
+  return parts.join(' • ');
 }
 
 export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
@@ -96,7 +111,6 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       countsByDate.set(dateKey, entry);
     };
 
-    // 1. Completed tasks (counts every individual execution date for recurring tasks)
     for (const task of state.tasks) {
       if (task.archived) continue;
       for (const dateKey of getTaskCompletionDates(task)) {
@@ -104,21 +118,18 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       }
     }
 
-    // 2. Completed habits
     for (const habit of state.habits) {
       for (const dateKey of habit.completedDates) {
         bump(dateKey, 'habits');
       }
     }
 
-    // 3. Challenge check-ins
     for (const challenge of state.challenges) {
       for (const dateKey of challenge.completedDates) {
         bump(dateKey, 'challenges');
       }
     }
 
-    // 4. Completed workout sessions (union of workoutLogs + workoutPlan completedDates)
     const workoutDateSet = new Set<string>();
     for (const wDay of state.workoutPlan) {
       for (const dateKey of wDay.completedDates) {
@@ -132,7 +143,6 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       bump(dateKey, 'workouts');
     }
 
-    // Determine date range: full year or compact last 24 weeks ending this Saturday
     let rangeStart: Date;
     let rangeEnd: Date;
 
@@ -160,7 +170,6 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       rangeEnd = new Date(resolvedYear, 11, 31, 12, 0, 0);
     }
 
-    // Align grid start to Sunday on or before rangeStart
     const gridStart = new Date(
       rangeStart.getFullYear(),
       rangeStart.getMonth(),
@@ -170,7 +179,6 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       0
     );
 
-    // Align grid end to Saturday on or after rangeEnd
     const gridEnd = new Date(
       rangeEnd.getFullYear(),
       rangeEnd.getMonth(),
@@ -234,6 +242,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
           dateKey: key,
           inRange,
           isToday: key === todayKey,
+          isFuture: key > todayKey,
           tasks: c.tasks,
           habits: c.habits,
           challenges: c.challenges,
@@ -267,49 +276,58 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
   ]);
 
   const headingTitle =
-    title ?? (compact ? 'Consistência Recente (6 Meses)' : `Mapa de Calor de Consistência · ${resolvedYear}`);
+    title ?? (compact ? 'Consistência Recente (6 Meses)' : `Mapa de Calor de Consistência • ${resolvedYear}`);
   const headingSubtitle =
     subtitle ?? 'Hábitos, tarefas concluídas, desafios e treinos consolidados por dia';
 
   return (
-    <section className="rounded-2xl border border-border bg-card text-card-foreground p-4 sm:p-5 space-y-4">
+    <section className="bento rounded-2xl p-5 space-y-4">
       {/* Header + Stats */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-success-soft text-success shrink-0">
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <span
+            className="flex h-8 w-8 items-center justify-center rounded-xl shrink-0"
+            style={{ backgroundColor: 'var(--accent-tint)', color: 'var(--accent)' }}
+          >
             <CalendarDays className="h-4 w-4" />
           </span>
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-foreground truncate">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
               {headingTitle}
             </h2>
-            <p className="text-[11px] text-muted-foreground">{headingSubtitle}</p>
+            <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words leading-snug mt-0.5">
+              {headingSubtitle}
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
-          <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1 text-foreground font-medium">
-            <span className="text-success font-semibold">{heatmapData.totalActions}</span>
-            <span className="text-muted-foreground">registros</span>
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums shrink-0 self-start">
+          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] font-medium">
+            <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+              {heatmapData.totalActions}
+            </span>
+            <span className="text-[var(--text-muted)] font-sans">registros</span>
           </span>
-          <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1 text-foreground font-medium">
-            <span className="text-foreground font-semibold">{heatmapData.activeDays}</span>
-            <span className="text-muted-foreground">dias ativos</span>
+          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] font-medium">
+            <span className="font-semibold" style={{ color: 'var(--lime)' }}>
+              {heatmapData.activeDays}
+            </span>
+            <span className="text-[var(--text-muted)] font-sans">dias ativos</span>
           </span>
           {heatmapData.bestStreak > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-warning/30 bg-warning-soft px-2.5 py-1 text-warning font-semibold">
-              <Flame className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-amber-400">
+              <Flame className="h-3 w-3 shrink-0" />
               <span>{heatmapData.bestStreak}d pico</span>
             </span>
           )}
         </div>
       </div>
 
-      {/* Horizontal Scrollable GitHub-Style Matrix */}
+      {/* Horizontal Scrollable Matrix */}
       <div className="overflow-x-auto pb-1">
         <div className="inline-flex flex-col gap-1.5 min-w-max">
           {/* Month Header Row */}
-          <div className="flex items-center pl-7 text-[10px] font-medium text-muted-foreground relative h-4">
+          <div className="flex items-center pl-7 text-[10px] font-medium text-[var(--text-muted)] relative h-4">
             {heatmapData.monthLabels.map((m) => (
               <span
                 key={`${m.label}-${m.weekIndex}`}
@@ -323,7 +341,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
 
           <div className="flex items-start gap-1.5">
             {/* Weekday Axis */}
-            <div className="grid grid-rows-7 gap-[3px] text-[9px] text-muted-foreground/80 pr-1 pt-[1px] select-none w-6 text-right">
+            <div className="grid grid-rows-7 gap-[3px] text-[9px] text-[var(--text-muted)] pr-1 pt-[1px] select-none w-6 text-right font-mono">
               <span className="h-[12px] leading-[12px]" />
               <span className="h-[12px] leading-[12px]">Seg</span>
               <span className="h-[12px] leading-[12px]" />
@@ -342,7 +360,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
                       return <span key={day.dateKey} className="h-[12px] w-[12px]" aria-hidden="true" />;
                     }
                     const isSelected = selectedDay?.dateKey === day.dateKey;
-                    const tooltipText = `${formatDateKeyShortPT(day.dateKey)} · ${formatActivityBreakdown(day)}`;
+                    const tooltipText = `${formatDateKeyShortPT(day.dateKey)} • ${formatActivityBreakdown(day)}`;
                     return (
                       <button
                         key={day.dateKey}
@@ -352,11 +370,18 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
                         onClick={() => setSelectedDay(day)}
                         title={tooltipText}
                         aria-label={tooltipText}
-                        className={`h-[12px] w-[12px] rounded-[3px] transition-transform duration-100 hover:scale-125 focus:outline-none heatmap-lvl-${day.level} ${
+                        style={getLevelStyle(day.level, day.isFuture)}
+                        className={`h-[12px] w-[12px] rounded-[3px] transition-transform duration-100 hover:scale-125 focus:outline-none ${
+                          day.isFuture
+                            ? 'hatch-cell border border-[var(--card-border)] opacity-50'
+                            : day.level === 0
+                              ? 'bg-[var(--bg-surface)] border border-[var(--card-border)]'
+                              : ''
+                        } ${
                           isSelected
-                            ? 'ring-1 ring-foreground ring-offset-1 ring-offset-card scale-125'
+                            ? 'ring-1 ring-[var(--text-main)] ring-offset-1 ring-offset-[var(--card)] scale-125'
                             : day.isToday
-                              ? 'ring-1 ring-primary'
+                              ? 'ring-1 ring-[var(--accent)]'
                               : ''
                         }`}
                       />
@@ -369,34 +394,42 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
         </div>
       </div>
 
-      {/* Interactive Dark Inspector Tooltip Strip + Color Scale Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-border text-[11px]">
+      {/* Interactive Inspector Strip + Color Scale Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--card-border)] text-[11px]">
         <div className="min-w-0 flex-1">
           {selectedDay ? (
-            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-input bg-popover px-2.5 py-1 text-popover-foreground shadow-sm animate-fade-in">
-              <span className="font-semibold text-foreground tabular-nums">
+            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] animate-fade-in">
+              <span className="font-semibold font-mono tabular-nums">
                 {formatDateKeyShortPT(selectedDay.dateKey)}
               </span>
-              <span className="text-muted-foreground" aria-hidden="true">
-                ·
+              <span className="text-[var(--text-muted)]" aria-hidden="true">
+                •
               </span>
-              <span className={selectedDay.total > 0 ? 'text-success font-medium' : 'text-muted-foreground'}>
+              <span
+                className="font-medium whitespace-normal break-words"
+                style={{ color: selectedDay.total > 0 ? 'var(--lime)' : 'var(--text-muted)' }}
+              >
                 {formatActivityBreakdown(selectedDay)}
               </span>
             </div>
           ) : (
-            <span className="text-muted-foreground">
+            <span className="text-[var(--text-muted)] whitespace-normal break-words">
               Passe o mouse ou toque em qualquer dia para ver o detalhe de entregas
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground shrink-0">
+        <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] shrink-0">
           <span>Menos</span>
-          {([0, 1, 2, 3, 4] as const).map((lvl) => (
+          <span
+            className="h-[11px] w-[11px] rounded-[3px] bg-[var(--bg-surface)] border border-[var(--card-border)]"
+            aria-hidden="true"
+          />
+          {([1, 2, 3, 4] as const).map((lvl) => (
             <span
               key={lvl}
-              className={`h-[11px] w-[11px] rounded-[3px] heatmap-lvl-${lvl}`}
+              className="h-[11px] w-[11px] rounded-[3px]"
+              style={getLevelStyle(lvl, false)}
               aria-hidden="true"
             />
           ))}
