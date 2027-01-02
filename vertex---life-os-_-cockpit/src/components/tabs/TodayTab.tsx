@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Calendar,
@@ -8,10 +8,8 @@ import {
   ChevronDown,
   Flame,
   ListChecks,
-  Pause,
   Play,
   Plus,
-  RotateCcw,
   Sparkles,
   Target,
 } from 'lucide-react';
@@ -29,6 +27,7 @@ import {
   getResolvedPillarMeta,
   getTodayDateKey,
   getWeekDateKeys,
+  isDateInPause,
   isHabitScheduledOnDay,
   isRoutineFlowScheduledOnDay,
   isTaskCompletedOnDate,
@@ -38,6 +37,7 @@ import {
   parseTimeToMinutes,
 } from '../../types/planner';
 import { DailyWellbeingCard } from '../DailyWellbeingCard';
+import { FocusTimerCard } from '../FocusTimerCard';
 import { PillarBadge } from '../PillarBadge';
 import { TaskEditModal } from '../TaskEditModal';
 import { TodaySelfCareLifestyleRow } from '../TodaySelfCareLifestyleRow';
@@ -56,7 +56,6 @@ interface TodayTabProps {
 }
 
 type ChartMode = 'bars' | 'area';
-type PomodoroPreset = 25 | 50;
 
 const IMPACT_LABELS: Record<Task['impact'], string> = {
   high: 'Alta',
@@ -88,36 +87,6 @@ function formatShortDayLabel(dateKey: string): string {
   const dow = parseDateKey(dateKey).getDay();
   const labels = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   return labels[dow] ?? '';
-}
-
-function formatTimerClock(totalSeconds: number): string {
-  const safe = Math.max(0, totalSeconds);
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-function playPomodoroChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.52);
-  } catch {
-    // Ignore audio context restrictions
-  }
 }
 
 function buildSmoothSvgPath(points: { x: number; y: number }[]): string {
@@ -203,7 +172,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
     openFocusMode,
     setHolidaysManagerOpen,
     navigateTo,
-    showToast,
   } = usePlanner();
 
   const isDarkTheme = state.settings.theme === 'dark';
@@ -216,67 +184,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
   const activeDateKey = selectedDate || todayKey;
   const activeDateObj = useMemo(() => parseDateKey(activeDateKey), [activeDateKey]);
   const activeDow = activeDateObj.getDay() as DayOfWeekIndex;
-
-  // Interactive Focus Timer (Pomodoro) state
-  const initialPreset: PomodoroPreset = state.settings.defaultFocusMinutes === 50 ? 50 : 25;
-  const [timerPreset, setTimerPreset] = useState<PomodoroPreset>(initialPreset);
-  const [secondsLeft, setSecondsLeft] = useState<number>(initialPreset * 60);
-  const [timerRunning, setTimerRunning] = useState<boolean>(false);
-  const [timerFinished, setTimerFinished] = useState<boolean>(false);
-  const chimeEnabledRef = useRef<boolean>(state.settings.pomodoroSoundEnabled !== false);
-  chimeEnabledRef.current = state.settings.pomodoroSoundEnabled !== false;
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id);
-          setTimerRunning(false);
-          setTimerFinished(true);
-          if (chimeEnabledRef.current) {
-            playPomodoroChime();
-          }
-          showToast('Ciclo de foco concluído!', 'success');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [timerRunning, showToast]);
-
-  const handleSelectPreset = (preset: PomodoroPreset) => {
-    setTimerRunning(false);
-    setTimerFinished(false);
-    setTimerPreset(preset);
-    setSecondsLeft(preset * 60);
-  };
-
-  const handleToggleTimer = () => {
-    if (secondsLeft <= 0) {
-      setSecondsLeft(timerPreset * 60);
-      setTimerFinished(false);
-      setTimerRunning(true);
-      return;
-    }
-    setTimerFinished(false);
-    setTimerRunning((r) => !r);
-  };
-
-  const handleResetTimer = () => {
-    setTimerRunning(false);
-    setTimerFinished(false);
-    setSecondsLeft(timerPreset * 60);
-  };
-
-  const timerStatusLabel = timerFinished
-    ? 'Ciclo concluído!'
-    : timerRunning
-      ? 'Em foco...'
-      : secondsLeft < timerPreset * 60
-        ? 'Pausado'
-        : 'Pomodoro pronto';
 
   // Chart switcher state
   const [chartMode, setChartMode] = useState<ChartMode>('bars');
@@ -315,6 +222,23 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
   const formattedDateLabel = useMemo(() => formatLongDatePT(activeDateKey), [activeDateKey]);
 
   // --- REAL DATA COMPUTATIONS FOR ACTIVE DATE ---
+  const activePauseToday = useMemo(
+    () => isDateInPause(activeDateKey, state.vacation_periods),
+    [activeDateKey, state.vacation_periods]
+  );
+  const isFreezeStreaksToday = useMemo(
+    () => Boolean(isDateInPause(activeDateKey, state.vacation_periods, 'freezeStreaks')),
+    [activeDateKey, state.vacation_periods]
+  );
+  const isRecurringPausedToday = useMemo(
+    () => Boolean(isDateInPause(activeDateKey, state.vacation_periods, 'pauseRecurringTasks')),
+    [activeDateKey, state.vacation_periods]
+  );
+  const isHideBurnoutToday = useMemo(
+    () => Boolean(isDateInPause(activeDateKey, state.vacation_periods, 'hideBurnoutAlerts')),
+    [activeDateKey, state.vacation_periods]
+  );
+
   const todayHolidays = useMemo(
     () => getHolidaysOnDate(state.holidays, activeDateKey),
     [state.holidays, activeDateKey]
@@ -326,17 +250,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
         (t) =>
           !t.archived &&
           t.itemType === 'event' &&
-          doesTaskOccurOnDate(t, activeDateKey)
+          doesTaskOccurOnDate(t, activeDateKey, state.vacation_periods)
       ),
-    [state.tasks, activeDateKey]
+    [state.tasks, state.vacation_periods, activeDateKey]
   );
 
   const activeTimeBlocksToday = useMemo(
     () =>
       state.timeBlocks
-        .filter((b) => isTimeBlockActiveOnDate(b, activeDateKey, state.holidays))
+        .filter((b) =>
+          isTimeBlockActiveOnDate(b, activeDateKey, state.holidays, state.vacation_periods)
+        )
         .sort((a, b) => a.order - b.order),
-    [state.timeBlocks, activeDateKey, state.holidays]
+    [state.timeBlocks, activeDateKey, state.holidays, state.vacation_periods]
   );
 
   const activeFixedBlocksCount = useMemo(
@@ -350,9 +276,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
     const list: Task[] = [];
     for (const t of state.tasks) {
       if (t.archived || t.itemType === 'event') continue;
+      if (isRecurringPausedToday && t.recurrence !== 'none' && !isTaskTop3ForDate(t, activeDateKey)) {
+        continue;
+      }
       const isForDay =
         isTaskTop3ForDate(t, activeDateKey) ||
-        doesTaskOccurOnDate(t, activeDateKey) ||
+        doesTaskOccurOnDate(t, activeDateKey, state.vacation_periods) ||
         (!t.dueDate && t.plannedDay === activeDow);
       if (isForDay && !seen.has(t.id)) {
         seen.add(t.id);
@@ -360,7 +289,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       }
     }
     return list;
-  }, [state.tasks, activeDateKey, activeDow]);
+  }, [state.tasks, state.vacation_periods, activeDateKey, activeDow, isRecurringPausedToday]);
 
   const todayTasksCompletedCount = useMemo(
     () => todayTasksList.filter((t) => isTaskCompletedOnDate(t, activeDateKey)).length,
@@ -429,12 +358,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
     for (const dKey of currentWeekKeys) {
       const dow = parseDateKey(dKey).getDay() as DayOfWeekIndex;
       const isFutureDay = dKey > todayKey;
+      const isDayFreeze = Boolean(isDateInPause(dKey, state.vacation_periods, 'freezeStreaks'));
+      const isDayRecurringPaused = Boolean(
+        isDateInPause(dKey, state.vacation_periods, 'pauseRecurringTasks')
+      );
 
       const dayTasks = state.tasks.filter((t) => {
         if (t.archived || t.itemType === 'event') return false;
+        if (isDayRecurringPaused && t.recurrence !== 'none' && !isTaskTop3ForDate(t, dKey)) {
+          return false;
+        }
         return (
           isTaskTop3ForDate(t, dKey) ||
-          doesTaskOccurOnDate(t, dKey) ||
+          doesTaskOccurOnDate(t, dKey, state.vacation_periods) ||
           (!t.dueDate && t.plannedDay === dow)
         );
       });
@@ -444,14 +380,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       const dayHabitsDone = dayHabits.filter((h) => h.completedDates.includes(dKey)).length;
 
       const dayBlocks = state.timeBlocks.filter((b) =>
-        isTimeBlockActiveOnDate(b, dKey, state.holidays)
+        isTimeBlockActiveOnDate(b, dKey, state.holidays, state.vacation_periods)
       );
       const dayBlocksDone = dayBlocks.filter((b) => (b.completedDates ?? []).includes(dKey)).length;
 
-      // Count totals up to today (or include tasks already completed on future days)
+      // Count totals up to today (excluding frozen routines so paused days don't penalize the score)
       if (!isFutureDay) {
         tasksTotal += dayTasks.length;
-        routinesTotal += dayHabits.length;
+        routinesTotal += isDayFreeze ? dayHabitsDone : dayHabits.length;
         blocksTotal += dayBlocks.length;
       } else {
         tasksTotal += dayTasksDone;
@@ -492,7 +428,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       scorePct,
       bestDay,
     };
-  }, [currentWeekKeys, todayKey, state.tasks, state.habits, state.timeBlocks, state.holidays, activeDateKey]);
+  }, [
+    currentWeekKeys,
+    todayKey,
+    state.tasks,
+    state.habits,
+    state.timeBlocks,
+    state.holidays,
+    state.vacation_periods,
+    activeDateKey,
+  ]);
 
   // --- ROW 2A: LAST 7 DAYS CHART SERIES (BARRAS MIRRORED & ÁREA) ---
   const last7DaysSeries = useMemo(() => {
@@ -503,17 +448,26 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       pending: number;
       rate: number;
       isToday: boolean;
+      isPaused: boolean;
     }[] = [];
 
     for (let offset = -6; offset <= 0; offset++) {
       const dKey = addDaysToDateKey(activeDateKey, offset);
       const dow = parseDateKey(dKey).getDay() as DayOfWeekIndex;
+      const isDayPaused = Boolean(isDateInPause(dKey, state.vacation_periods));
+      const isDayFreeze = Boolean(isDateInPause(dKey, state.vacation_periods, 'freezeStreaks'));
+      const isDayRecurringPaused = Boolean(
+        isDateInPause(dKey, state.vacation_periods, 'pauseRecurringTasks')
+      );
 
       const dayTasks = state.tasks.filter((t) => {
         if (t.archived || t.itemType === 'event') return false;
+        if (isDayRecurringPaused && t.recurrence !== 'none' && !isTaskTop3ForDate(t, dKey)) {
+          return false;
+        }
         return (
           isTaskTop3ForDate(t, dKey) ||
-          doesTaskOccurOnDate(t, dKey) ||
+          doesTaskOccurOnDate(t, dKey, state.vacation_periods) ||
           (!t.dueDate && t.plannedDay === dow)
         );
       });
@@ -523,12 +477,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       const dayHabitsDone = dayHabits.filter((h) => h.completedDates.includes(dKey)).length;
 
       const dayBlocks = state.timeBlocks.filter((b) =>
-        isTimeBlockActiveOnDate(b, dKey, state.holidays)
+        isTimeBlockActiveOnDate(b, dKey, state.holidays, state.vacation_periods)
       );
       const dayBlocksDone = dayBlocks.filter((b) => (b.completedDates ?? []).includes(dKey)).length;
 
       const done = dayTasksDone + dayHabitsDone + dayBlocksDone;
-      const total = dayTasks.length + dayHabits.length + dayBlocks.length;
+      const effectiveHabitsTotal = isDayFreeze ? dayHabitsDone : dayHabits.length;
+      const total = dayTasks.length + effectiveHabitsTotal + dayBlocks.length;
       const pending = Math.max(0, total - done);
       const rate = total > 0 ? Math.round((done / total) * 100) : 0;
 
@@ -539,18 +494,28 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
         pending,
         rate,
         isToday: dKey === activeDateKey,
+        isPaused: isDayPaused,
       });
     }
 
     return days;
-  }, [activeDateKey, state.tasks, state.habits, state.timeBlocks, state.holidays]);
+  }, [
+    activeDateKey,
+    state.tasks,
+    state.habits,
+    state.timeBlocks,
+    state.holidays,
+    state.vacation_periods,
+  ]);
 
   const chartStats = useMemo(() => {
     const maxDone = Math.max(1, ...last7DaysSeries.map((d) => d.done));
     const maxPending = Math.max(1, ...last7DaysSeries.map((d) => d.pending));
     const totalDone7d = last7DaysSeries.reduce((s, d) => s + d.done, 0);
+    const nonPausedDays = last7DaysSeries.filter((d) => !d.isPaused);
+    const avgBase = nonPausedDays.length > 0 ? nonPausedDays : last7DaysSeries;
     const avgRate7d = Math.round(
-      last7DaysSeries.reduce((s, d) => s + d.rate, 0) / Math.max(1, last7DaysSeries.length)
+      avgBase.reduce((s, d) => s + d.rate, 0) / Math.max(1, avgBase.length)
     );
     return { maxDone, maxPending, totalDone7d, avgRate7d };
   }, [last7DaysSeries]);
@@ -574,7 +539,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
 
       // Time blocks active on dKey
       const blocks = state.timeBlocks.filter((b) =>
-        isTimeBlockActiveOnDate(b, dKey, state.holidays)
+        isTimeBlockActiveOnDate(b, dKey, state.holidays, state.vacation_periods)
       );
       for (const b of blocks) {
         const mins = parseTimeToMinutes(b.startTime) ?? 9 * 60;
@@ -587,7 +552,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       // Timed tasks/events on dKey
       for (const t of state.tasks) {
         if (t.archived || !t.startTime) continue;
-        if (!doesTaskOccurOnDate(t, dKey) && !isTaskTop3ForDate(t, dKey)) continue;
+        if (!doesTaskOccurOnDate(t, dKey, state.vacation_periods) && !isTaskTop3ForDate(t, dKey)) {
+          continue;
+        }
         const mins = parseTimeToMinutes(t.startTime);
         if (mins === null) continue;
         const weight = isTaskCompletedOnDate(t, dKey) ? 2 : 1;
@@ -622,10 +589,24 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
     };
 
     return { periods, matrix, maxCell, pcts };
-  }, [currentWeekKeys, state.timeBlocks, state.holidays, state.tasks, state.routineFlows]);
+  }, [
+    currentWeekKeys,
+    state.timeBlocks,
+    state.holidays,
+    state.vacation_periods,
+    state.tasks,
+    state.routineFlows,
+  ]);
 
   // --- ROW 2C: VERTEX INSIGHT (DYNAMIC FROM REAL DATA) ---
   const vertexInsight = useMemo(() => {
+    if (activePauseToday && isHideBurnoutToday) {
+      return {
+        headline: `Modo Pausa · ${activePauseToday.title}`,
+        body: 'Alertas de ritmo e cobranças de rotina estão silenciados durante este período. Seus streaks ficam protegidos para você retomar sem perder consistência.',
+      };
+    }
+
     const filledTop3 = top3Slots.filter(Boolean).length;
     const doneTop3 = top3Slots.filter((t) => Boolean(t && isTaskCompletedOnDate(t, activeDateKey))).length;
     const routineRate =
@@ -647,7 +628,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       };
     }
 
-    if (routinesTodayTotal > 0 && routinesTodayCompleted < routinesTodayTotal) {
+    if (!isFreezeStreaksToday && routinesTodayTotal > 0 && routinesTodayCompleted < routinesTodayTotal) {
       const remaining = routinesTodayTotal - routinesTodayCompleted;
       return {
         headline: `${remaining} ${remaining === 1 ? 'rotina pendente' : 'rotinas pendentes'} hoje`,
@@ -667,6 +648,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
       body: `Você soma ${weeklyBreakdown.combinedDone} entregas concluídas nesta semana (${weeklyBreakdown.scorePct}%). Use o timer de foco para avançar na próxima tarefa prioritária.`,
     };
   }, [
+    activePauseToday,
+    isHideBurnoutToday,
+    isFreezeStreaksToday,
     top3Slots,
     activeDateKey,
     weeklyBreakdown,
@@ -939,10 +923,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
               ? setPickerSlot(firstEmptySlotIdx)
               : navigateTo('planning', 'week')
           }
-          className="bento bento-interactive rounded-2xl p-5 flex flex-col justify-between gap-3 text-left group"
+          className="bento bento-interactive rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-left group w-full max-w-full min-w-0 overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2 w-full">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
+          <div className="flex items-center justify-between gap-2 w-full min-w-0">
+            <span className="text-xs font-medium text-[var(--text-muted)] whitespace-normal break-words leading-snug">
               Tarefas / Foco Hoje
             </span>
             <Target className="h-4 w-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors shrink-0" />
@@ -957,9 +941,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
             <span
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold tabular-nums"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold tabular-nums shrink-0 whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--success-soft)',
                 color: 'var(--lime)',
@@ -967,7 +951,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
             >
               {todayTasksList.length > 0 ? `${todayTasksPct}% concluído` : 'Dia livre'}
             </span>
-            <span className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+            <span className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums shrink-0 whitespace-nowrap">
               Top 3: {doneTop3Count}/3
             </span>
           </div>
@@ -977,10 +961,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
         <button
           type="button"
           onClick={() => navigateTo('habits')}
-          className="bento bento-interactive rounded-2xl p-5 flex flex-col justify-between gap-3 text-left group"
+          className="bento bento-interactive rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-left group w-full max-w-full min-w-0 overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2 w-full">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
+          <div className="flex items-center justify-between gap-2 w-full min-w-0">
+            <span className="text-xs font-medium text-[var(--text-muted)] whitespace-normal break-words leading-snug">
               Rotinas Ativas Hoje
             </span>
             <Flame className="h-4 w-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors shrink-0" />
@@ -995,11 +979,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 w-full">
-            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-tint)] px-2 py-0.5 text-[11px] font-mono font-semibold text-[var(--accent)] tabular-nums">
-              {routinesTodayTotal > 0 ? `${routinesTodayPct}% feito` : 'Nenhuma hoje'}
-            </span>
-            <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--text-muted)] group-hover:text-[var(--text-main)] transition-colors">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+            {isFreezeStreaksToday ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] shrink-0 whitespace-nowrap">
+                Streaks congelados
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-tint)] px-2 py-0.5 text-[11px] font-mono font-semibold text-[var(--accent)] tabular-nums shrink-0 whitespace-nowrap">
+                {routinesTodayTotal > 0 ? `${routinesTodayPct}% feito` : 'Nenhuma hoje'}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--text-muted)] group-hover:text-[var(--text-main)] transition-colors shrink-0 whitespace-nowrap">
               <span>Rotinas</span>
               <ArrowUpRight className="h-3 w-3" />
             </span>
@@ -1010,10 +1000,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
         <button
           type="button"
           onClick={() => navigateTo('planning', 'day')}
-          className="bento bento-interactive rounded-2xl p-5 flex flex-col justify-between gap-3 text-left group"
+          className="bento bento-interactive rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 text-left group w-full max-w-full min-w-0 overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2 w-full">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
+          <div className="flex items-center justify-between gap-2 w-full min-w-0">
+            <span className="text-xs font-medium text-[var(--text-muted)] whitespace-normal break-words leading-snug">
               Agenda & Blocos Fixos
             </span>
             <CalendarClock className="h-4 w-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors shrink-0" />
@@ -1026,80 +1016,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
             <span className="text-xs text-[var(--text-muted)]">ativos hoje</span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 w-full text-[11px] text-[var(--text-muted)]">
-            <span className="font-mono tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full text-[11px] text-[var(--text-muted)]">
+            <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">
               {activeFixedBlocksCount} fixos · {todayEvents.length} eventos
             </span>
-            <span className="inline-flex items-center gap-0.5 group-hover:text-[var(--text-main)] transition-colors">
+            <span className="inline-flex items-center gap-0.5 group-hover:text-[var(--text-main)] transition-colors shrink-0 whitespace-nowrap">
               <span>24h</span>
               <ArrowUpRight className="h-3 w-3" />
             </span>
           </div>
         </button>
 
-        {/* Card 4: Interactive Focus Timer (Pomodoro) */}
-        <div className="bento rounded-2xl p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--text-muted)]">Timer de Foco</span>
-            <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface)] p-0.5 border border-[var(--card-border)]">
-              {([25, 50] as const).map((preset) => {
-                const active = timerPreset === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => handleSelectPreset(preset)}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-mono font-medium transition-colors ${
-                      active
-                        ? 'bg-[var(--card)] text-[var(--text-main)] shadow-xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
-                    }`}
-                  >
-                    {preset}m
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-mono text-2xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
-                {formatTimerClock(secondsLeft)}
-              </div>
-              <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{timerStatusLabel}</p>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleResetTimer}
-                aria-label="Reiniciar timer de foco"
-                title="Reiniciar"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleTimer}
-                aria-label={timerRunning ? 'Pausar timer de foco' : 'Iniciar timer de foco'}
-                title={timerRunning ? 'Pausar' : 'Iniciar foco'}
-                style={{
-                  backgroundColor: 'var(--accent)',
-                  boxShadow: '0 0 18px var(--accent-glow)',
-                }}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-white hover:opacity-95 active:scale-95 transition-all"
-              >
-                {timerRunning ? (
-                  <Pause className="h-4 w-4 fill-current" />
-                ) : (
-                  <Play className="h-4 w-4 fill-current ml-0.5" />
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+        {/* Card 4: Interactive Focus Timer (Persistent Timestamp + Task/Pillar Binding) */}
+        <FocusTimerCard activeDateKey={activeDateKey} todayTasks={todayTasksList} />
       </section>
 
       {/* =========================================================
@@ -1115,15 +1044,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
         className="grid grid-cols-1 lg:grid-cols-12 gap-5"
       >
         {/* Main Card (lg:col-span-6): Foco & Produtividade (Barras | Área) */}
-        <div className="lg:col-span-6 bento rounded-2xl p-5 flex flex-col justify-between gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)]">
+        <div className="lg:col-span-6 bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 w-full max-w-full min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2.5 sm:gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 Foco & Produtividade
               </h2>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              <p className="text-xs text-[var(--text-muted)] mt-0.5 whitespace-normal break-words leading-snug">
                 {activeHoveredDay
-                  ? `${activeHoveredDay.shortLabel}: ${activeHoveredDay.done} concluídos · ${activeHoveredDay.pending} pendentes (${activeHoveredDay.rate}%)`
+                  ? `${activeHoveredDay.shortLabel}${activeHoveredDay.isPaused ? ' (Pausa)' : ''}: ${activeHoveredDay.done} concluídos · ${activeHoveredDay.pending} pendentes (${activeHoveredDay.rate}%)`
                   : 'Últimos 7 dias · entregas concluídas vs. planejado'}
               </p>
             </div>
@@ -1132,7 +1061,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
             <div
               role="tablist"
               aria-label="Tipo de gráfico de produtividade"
-              className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface)] p-0.5 border border-[var(--card-border)]"
+              className="self-start sm:self-auto inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface)] p-0.5 border border-[var(--card-border)] shrink-0"
             >
               {(
                 [
@@ -1148,7 +1077,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
                     role="tab"
                     aria-selected={active}
                     onClick={() => setChartMode(opt.id)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-[var(--card)] text-[var(--text-main)] shadow-xs'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
@@ -1162,11 +1091,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
           </div>
 
           {/* Pure Responsive SVG Chart */}
-          <div className="w-full">
+          <div className="w-full overflow-x-auto touch-scroll-x pb-2">
             {chartMode === 'bars' ? (
               <svg
                 viewBox="0 0 420 168"
-                className="w-full h-44 overflow-visible"
+                className="w-full min-w-[360px] sm:min-w-0 h-44 overflow-visible"
                 role="img"
                 aria-label="Gráfico de barras espelhadas de entregas nos últimos 7 dias"
               >
@@ -1798,7 +1727,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
                             onClick={() => openFocusMode(task.id)}
                             aria-label={`Iniciar modo foco em ${task.title}`}
                             title="Abrir Modo Foco"
-                            className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] opacity-70 hover:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--accent)] transition-all self-start"
+                            className="mt-0.5 flex h-9 w-9 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] opacity-75 hover:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--accent)] transition-all self-start"
                           >
                             <Play className="h-3.5 w-3.5" />
                           </button>
@@ -1878,9 +1807,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
         </div>
 
         {/* Weekly Score Semicircular Gauge (lg:col-span-4) */}
-        <div className="lg:col-span-4 bento rounded-2xl p-5 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-4 bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)]">
                 Score Semanal
               </h2>
@@ -2008,8 +1937,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ selectedDate, navigationBar 
             />
             <button
               type="submit"
-              className="w-full rounded-xl py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="w-full min-h-[42px] rounded-xl bg-primary px-4 py-2.5 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer"
             >
               Adicionar ao Top 3
             </button>

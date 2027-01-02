@@ -444,12 +444,12 @@ export const CommandPalette: React.FC = () => {
           aria-modal="true"
           aria-label="Paleta de Comandos Global"
           onKeyDown={handlePaletteKeyDown}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm px-3 pt-[10vh] sm:pt-[14vh] pb-6 animate-fade-in"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 dark:bg-black/60 backdrop-blur-sm px-3 pt-[10vh] sm:pt-[14vh] pb-6 animate-fade-in"
           onClick={closePalette}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-input bg-card text-card-foreground shadow-2xl"
+            className="w-full max-w-xl overflow-hidden rounded-3xl border border-[var(--card-border)] dark:border-white/10 bg-card text-card-foreground shadow-2xl"
           >
             {/* Search Input Header */}
             <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">

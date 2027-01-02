@@ -476,8 +476,8 @@ export const ProjectsTab: React.FC = () => {
       </header>
 
       {/* Compact Top KPIs */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Ativos
@@ -689,7 +689,7 @@ export const ProjectsTab: React.FC = () => {
           <button
             type="button"
             onClick={() => setWipSwapCandidate(null)}
-            className="w-full sm:w-auto rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+            className="w-full sm:w-auto inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
           >
             Manter foco atual
           </button>
@@ -773,9 +773,9 @@ export const ProjectsTab: React.FC = () => {
                     setModalOpen(false);
                   }}
                   title="Mover projeto para a Caixa de Entrada"
-                  className="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3 text-xs font-medium text-foreground hover:border-[var(--card-hover)] transition-colors shrink-0 cursor-pointer"
                 >
-                  <Inbox className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <Inbox className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="hidden sm:inline">Inbox</span>
                 </button>
               </div>
@@ -783,14 +783,14 @@ export const ProjectsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="project-edit-form"
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 active:scale-[0.99] transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] transition-all shrink-0 cursor-pointer"
             >
               {editingProject ? 'Salvar Alterações' : 'Criar Projeto'}
             </button>

@@ -26,6 +26,10 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
+  BarChart3,
+  HeartPulse,
+  PauseCircle,
+  Activity,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import {
@@ -41,6 +45,7 @@ import {
   getTaskEffectiveDateKey,
   getTimeBlockDurationMinutes,
   getTodayDateKey,
+  isDateInPause,
   isHabitScheduledOnDay,
   isRecurringTask,
   parseDateKey,
@@ -52,6 +57,8 @@ import {
 } from '../ui/TactileFormControls';
 import { ReportExportModal } from '../ReportExportModal';
 import { TaskEditModal } from '../TaskEditModal';
+import { WellbeingAnalyticsView } from '../analytics/WellbeingAnalyticsView';
+import { ActivityFrequencyView } from '../analytics/ActivityFrequencyView';
 
 const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const;
 
@@ -75,6 +82,8 @@ function computeDelta(current: number, previous: number): {
 export const ReviewTab: React.FC = () => {
   const {
     state,
+    reviewSection,
+    setReviewSection,
     navigateTo,
     convertInboxToTask,
     convertInboxToProject,
@@ -143,8 +152,21 @@ export const ReviewTab: React.FC = () => {
           mins += log.durationMinutes;
         }
       }
+      for (const session of state.focusSessions ?? []) {
+        // Sessions linked to a task already accumulate into task.focusedMinutes
+        if (!session.taskId && isInRange(session.date, start, end) && session.durationMinutes > 0) {
+          mins += session.durationMinutes;
+        }
+      }
       return mins;
     };
+
+    const activeBurnoutPause = isDateInPause(
+      todayKey,
+      state.vacation_periods,
+      'hideBurnoutAlerts'
+    );
+    const activeFreezePause = isDateInPause(todayKey, state.vacation_periods, 'freezeStreaks');
 
     const computeHabitsInRange = (start: string, end: string) => {
       let done = 0;
@@ -153,10 +175,16 @@ export const ReviewTab: React.FC = () => {
         const dk = addDaysToDateKey(start, i);
         if (dk > end) break;
         const dow = parseDateKey(dk).getDay();
+        const isDayFrozen = Boolean(isDateInPause(dk, state.vacation_periods, 'freezeStreaks'));
         for (const h of state.habits) {
           if (isHabitScheduledOnDay(h, dow)) {
-            scheduled += 1;
-            if (h.completedDates.includes(dk)) done += 1;
+            const isDone = h.completedDates.includes(dk);
+            if (isDone) {
+              scheduled += 1;
+              done += 1;
+            } else if (!isDayFrozen) {
+              scheduled += 1;
+            }
           }
         }
       }
@@ -179,6 +207,8 @@ export const ReviewTab: React.FC = () => {
       const dk = addDaysToDateKey(curStart, i);
       const dObj = parseDateKey(dk);
       const dow = dObj.getDay();
+      const dayPause = isDateInPause(dk, state.vacation_periods);
+      const isDayFrozen = Boolean(isDateInPause(dk, state.vacation_periods, 'freezeStreaks'));
       const tasksDone = activeTasks.filter((t) => getTaskCompletionDates(t).includes(dk)).length;
       const scheduledHabits = state.habits.filter((h) => isHabitScheduledOnDay(h, dow));
       const habitsDone = scheduledHabits.filter((h) => h.completedDates.includes(dk)).length;
@@ -190,26 +220,40 @@ export const ReviewTab: React.FC = () => {
         dateLabel: formatDateKeyShortPT(dk),
         tasksDone,
         habitsDone,
-        scheduledHabits: scheduledHabits.length,
+        scheduledHabits: isDayFrozen ? habitsDone : scheduledHabits.length,
         workoutsDone,
         totalActivity,
         isToday: dk === todayKey,
+        isPaused: Boolean(dayPause),
+        pauseTitle: dayPause?.title ?? null,
       };
     });
+
+    const pausedDaysCount = days7.filter((d) => d.isPaused).length;
+    const nonPausedDaysCount = Math.max(0, 7 - pausedDaysCount);
 
     const maxDayValue = Math.max(
       4,
       ...days7.map((d) => Math.max(d.tasksDone, d.habitsDone, d.totalActivity))
     );
 
-    // Status distribution for current 7d tasks
+    // Status distribution for current 7d tasks (exclude uncompleted recurring tasks on paused days)
     const tasksInCur7d = activeTasks.filter((t) => {
       const doneInCur = getTaskCompletionDates(t).some((d) => isInRange(d, curStart, curEnd));
       if (doneInCur) return true;
       const eff = t.completed
         ? (t.completedAt ?? getTaskEffectiveDateKey(t) ?? t.createdAt.slice(0, 10))
         : getTaskEffectiveDateKey(t);
-      return isInRange(eff, curStart, curEnd);
+      if (!isInRange(eff, curStart, curEnd)) return false;
+      if (
+        !t.completed &&
+        isRecurringTask(t) &&
+        eff &&
+        isDateInPause(eff, state.vacation_periods, 'pauseRecurringTasks')
+      ) {
+        return false;
+      }
+      return true;
     });
 
     const statusCompleted = tasksInCur7d.filter((t) =>
@@ -280,7 +324,7 @@ export const ReviewTab: React.FC = () => {
 
     // Top habit streak
     const bestHabit = state.habits.reduce<{ title: string; streak: number } | null>((best, h) => {
-      const st = getHabitCurrentStreak(h, todayKey);
+      const st = getHabitCurrentStreak(h, todayKey, state.vacation_periods);
       if (!best || st > best.streak) return { title: h.title, streak: st };
       return best;
     }, null);
@@ -296,6 +340,10 @@ export const ReviewTab: React.FC = () => {
       prevMinutes,
       minutesDelta: computeDelta(curMinutes, prevMinutes),
       days7,
+      pausedDaysCount,
+      nonPausedDaysCount,
+      activeBurnoutPause,
+      activeFreezePause,
       maxDayValue,
       activeDaysCount: days7.filter((d) => d.totalActivity > 0 || d.workoutsDone > 0).length,
       statusCompleted,
@@ -313,6 +361,8 @@ export const ReviewTab: React.FC = () => {
     state.timeBlocks,
     state.habits,
     state.workoutLogs,
+    state.focusSessions,
+    state.vacation_periods,
     state.settings.customPillars,
     todayKey,
   ]);
@@ -417,7 +467,9 @@ export const ReviewTab: React.FC = () => {
       delta.direction === 'up'
         ? 'var(--lime)'
         : delta.direction === 'down'
-          ? 'var(--coral)'
+          ? analytics.activeBurnoutPause
+            ? 'var(--text-muted)'
+            : 'var(--coral)'
           : 'var(--text-muted)';
     const Icon =
       delta.direction === 'up'
@@ -462,29 +514,90 @@ export const ReviewTab: React.FC = () => {
         </button>
       </header>
 
-      {/* Row 1: Comparative KPIs Bento Strip (7d vs previous 7d) */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+      {/* Sub-navigation: Produtividade & Revisão | Saúde & Pulso */}
+      <nav
+        aria-label="Seções de Revisão e Analytics"
+        className="no-print flex items-center gap-2 overflow-x-auto pb-0.5"
+      >
+        <div
+          role="tablist"
+          aria-label="Alternar entre Produtividade e Saúde & Pulso"
+          className="inline-flex items-center gap-1 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={reviewSection === 'productivity'}
+            onClick={() => setReviewSection('productivity')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              reviewSection === 'productivity'
+                ? 'bg-[var(--card)] text-[var(--text-main)] shadow-xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+            <span>Produtividade & Revisão</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={reviewSection === 'wellbeing'}
+            onClick={() => setReviewSection('wellbeing')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              reviewSection === 'wellbeing'
+                ? 'bg-[var(--card)] text-[var(--text-main)] shadow-xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+            }`}
+          >
+            <HeartPulse className="h-3.5 w-3.5 shrink-0" />
+            <span>Saúde & Pulso</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={reviewSection === 'frequency'}
+            onClick={() => setReviewSection('frequency')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              reviewSection === 'frequency'
+                ? 'bg-[var(--card)] text-[var(--text-main)] shadow-xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5 shrink-0" />
+            <span>Frequência de Atividades</span>
+          </button>
+        </div>
+      </nav>
+
+      {reviewSection === 'wellbeing' ? (
+        <WellbeingAnalyticsView />
+      ) : reviewSection === 'frequency' ? (
+        <ActivityFrequencyView />
+      ) : (
+        <>
+          {/* Row 1: Comparative KPIs Bento Strip (7d vs previous 7d) */}
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 w-full max-w-full min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] leading-snug">
               Entregas (7d)
             </span>
-            {renderDeltaBadge(analytics.tasksDelta)}
+            <div className="shrink-0">{renderDeltaBadge(analytics.tasksDelta)}</div>
           </div>
           <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
             {analytics.curTasksDone}
           </p>
-          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums break-words">
             ant.: {analytics.prevTasksDone} tarefas
           </p>
         </div>
 
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 w-full max-w-full min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] leading-snug">
               Hábitos (7d)
             </span>
-            {renderDeltaBadge(analytics.habitsDelta)}
+            <div className="shrink-0">{renderDeltaBadge(analytics.habitsDelta)}</div>
           </div>
           <p
             className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums"
@@ -494,34 +607,34 @@ export const ReviewTab: React.FC = () => {
           >
             {analytics.curHabits.pct}%
           </p>
-          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums break-words">
             {analytics.curHabits.done}/{analytics.curHabits.scheduled} (ant.:{' '}
             {analytics.prevHabits.done})
           </p>
         </div>
 
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 w-full max-w-full min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] leading-snug">
               Foco Executado
             </span>
-            {renderDeltaBadge(analytics.minutesDelta)}
+            <div className="shrink-0">{renderDeltaBadge(analytics.minutesDelta)}</div>
           </div>
           <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-main)] tabular-nums">
             {formatHoursMinutes(analytics.curMinutes)}
           </p>
-          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+          <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums break-words">
             ant.: {formatHoursMinutes(analytics.prevMinutes)}
           </p>
         </div>
 
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 w-full max-w-full min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+            <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] leading-snug">
               Metas Ativas
             </span>
             <span
-              className="font-mono text-[11px] font-semibold tabular-nums"
+              className="font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0"
               style={{
                 color: state.inbox.length === 0 ? 'var(--lime)' : 'var(--coral)',
               }}
@@ -548,15 +661,18 @@ export const ReviewTab: React.FC = () => {
       {/* Row 2: Responsive SVG Charts Bento Grid */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* SVG Chart 1: 7-Day Cadence Grouped Bar Chart with Hatch Pattern */}
-        <div className="lg:col-span-7 bento rounded-2xl p-5 flex flex-col justify-between gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="lg:col-span-7 bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 w-full max-w-full min-w-0 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2.5 sm:gap-3">
             <div className="min-w-0 flex-1">
               <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 Ritmo dos Últimos 7 Dias
               </h2>
               <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug mt-0.5">
-                Entregas concluídas e hábitos cumpridos por dia ({analytics.activeDaysCount}/7 dias
-                ativos)
+                Entregas concluídas e hábitos cumpridos por dia (
+                {analytics.pausedDaysCount > 0
+                  ? `${analytics.activeDaysCount}/${analytics.nonPausedDaysCount > 0 ? analytics.nonPausedDaysCount : 7} dias fora da pausa • ${analytics.pausedDaysCount}d em pausa`
+                  : `${analytics.activeDaysCount}/7 dias ativos`}
+                )
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)] shrink-0">
@@ -582,10 +698,10 @@ export const ReviewTab: React.FC = () => {
           </div>
 
           {/* Responsive SVG Chart */}
-          <div className="w-full">
+          <div className="w-full overflow-x-auto touch-scroll-x pb-2">
             <svg
               viewBox="0 0 560 205"
-              className="w-full h-auto overflow-visible"
+              className="w-full min-w-[420px] sm:min-w-0 h-auto overflow-visible"
               role="img"
               aria-label="Gráfico dos últimos 7 dias comparando tarefas concluídas e hábitos cumpridos"
             >
@@ -677,16 +793,31 @@ export const ReviewTab: React.FC = () => {
                     )}
 
                     {day.totalActivity === 0 ? (
-                      <rect
-                        x={cx - 18}
-                        y={baselineY - 26}
-                        width={36}
-                        height={26}
-                        rx={6}
-                        fill="url(#vertex-review-hatch)"
-                        stroke="var(--card-border)"
-                        strokeWidth="1"
-                      />
+                      day.isPaused ? (
+                        <rect
+                          x={cx - 18}
+                          y={baselineY - 26}
+                          width={36}
+                          height={26}
+                          rx={6}
+                          fill="var(--accent-tint)"
+                          fillOpacity={0.45}
+                          stroke="var(--card-hover)"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                      ) : (
+                        <rect
+                          x={cx - 18}
+                          y={baselineY - 26}
+                          width={36}
+                          height={26}
+                          rx={6}
+                          fill="url(#vertex-review-hatch)"
+                          stroke="var(--card-border)"
+                          strokeWidth="1"
+                        />
+                      )
                     ) : (
                       <>
                         {/* Tasks Bar (var(--accent)) */}
@@ -758,11 +889,19 @@ export const ReviewTab: React.FC = () => {
           {/* Selected Day Hairline Detail Bar */}
           {inspectedDay && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--card-border)] text-xs">
-              <span className="font-medium text-[var(--text-main)]">
-                {inspectedDay.short} •{' '}
-                <span className="font-mono text-[var(--text-muted)] tabular-nums">
-                  {inspectedDay.dateLabel}
+              <span className="inline-flex flex-wrap items-center gap-2 font-medium text-[var(--text-main)]">
+                <span>
+                  {inspectedDay.short} •{' '}
+                  <span className="font-mono text-[var(--text-muted)] tabular-nums">
+                    {inspectedDay.dateLabel}
+                  </span>
                 </span>
+                {inspectedDay.isPaused && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                    <PauseCircle className="h-3 w-3 shrink-0" />
+                    <span>{inspectedDay.pauseTitle ? `Pausa: ${inspectedDay.pauseTitle}` : 'Em pausa'}</span>
+                  </span>
+                )}
               </span>
               <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
                 <span style={{ color: 'var(--accent)' }}>
@@ -781,17 +920,17 @@ export const ReviewTab: React.FC = () => {
         </div>
 
         {/* SVG Chart 2: Delivery Status Donut + Pillar Distribution */}
-        <div className="lg:col-span-5 bento rounded-2xl p-5 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-5 bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 w-full max-w-full min-w-0 overflow-hidden">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
+              <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 Status & Equilíbrio (7d)
               </h2>
               <p className="text-xs text-[var(--text-muted)] mt-0.5 whitespace-normal break-words leading-snug">
                 Distribuição de entregas e alocação por pilar
               </p>
             </div>
-            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+            <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums shrink-0 whitespace-nowrap">
               {analytics.statusTotal} itens
             </span>
           </div>
@@ -891,7 +1030,7 @@ export const ReviewTab: React.FC = () => {
           <div className="pt-3 border-t border-[var(--card-border)] space-y-2.5">
             {analytics.pillarRows.map(({ pillar, completedCount, investedMinutes, sharePct }) => (
               <div key={pillar.id} className="space-y-1">
-                <div className="flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 text-[11px]">
                   <span className="inline-flex items-center gap-1.5 text-[var(--text-main)] min-w-0 flex-1">
                     <span
                       className="h-1.5 w-1.5 rounded-full shrink-0"
@@ -901,7 +1040,7 @@ export const ReviewTab: React.FC = () => {
                       {pillar.shortLabel}
                     </span>
                   </span>
-                  <span className="font-mono text-[var(--text-muted)] tabular-nums shrink-0">
+                  <span className="font-mono text-[var(--text-muted)] tabular-nums shrink-0 whitespace-nowrap">
                     {completedCount} • {formatHoursMinutes(investedMinutes)} • {sharePct}%
                   </span>
                 </div>
@@ -921,15 +1060,15 @@ export const ReviewTab: React.FC = () => {
       </section>
 
       {/* Row 3: Weekly Summary & Data-Driven Insights Block */}
-      <section className="bento rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
-          <div className="flex items-center gap-2">
+      <section className="bento rounded-2xl p-4 sm:p-5 space-y-4 w-full max-w-full overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 pb-3 border-b border-[var(--card-border)]">
+          <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-[var(--accent)] shrink-0" />
-            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
+            <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
               Resumo & Insights Semanais
             </h2>
           </div>
-          {primaryBlindSpot && (
+          {primaryBlindSpot && !analytics.activeBurnoutPause && (
             <button
               type="button"
               onClick={() => setPrioritizePillar(primaryBlindSpot.id)}
@@ -938,6 +1077,12 @@ export const ReviewTab: React.FC = () => {
               <Plus className="h-3.5 w-3.5" />
               <span>Priorizar {primaryBlindSpot.shortLabel}</span>
             </button>
+          )}
+          {analytics.activeBurnoutPause && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+              <PauseCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>Alertas silenciados na pausa</span>
+            </span>
           )}
         </div>
 
@@ -948,7 +1093,11 @@ export const ReviewTab: React.FC = () => {
                 className="h-1.5 w-1.5 rounded-full shrink-0"
                 style={{
                   backgroundColor:
-                    analytics.tasksDelta.direction === 'down' ? 'var(--coral)' : 'var(--lime)',
+                    analytics.tasksDelta.direction === 'down'
+                      ? analytics.activeBurnoutPause
+                        ? 'var(--text-muted)'
+                        : 'var(--coral)'
+                      : 'var(--lime)',
                 }}
               />
               <span>Tendência de Entregas</span>
@@ -958,6 +1107,9 @@ export const ReviewTab: React.FC = () => {
               <strong className="font-mono">{analytics.curTasksDone}</strong> tarefas e manteve{' '}
               <strong className="font-mono">{analytics.curHabits.pct}%</strong> de aderência nos
               hábitos nos últimos 7 dias ({analytics.tasksDelta.label} vs semana anterior).
+              {analytics.pausedDaysCount > 0
+                ? ' Dias em pausa foram desconsiderados da média para preservar seu ritmo real.'
+                : ''}
             </p>
           </div>
 
@@ -970,12 +1122,18 @@ export const ReviewTab: React.FC = () => {
               <span>Equilíbrio de Pilares</span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-main)] whitespace-normal break-words leading-relaxed">
-              {analytics.strongestPillar
-                ? `Maior concentração em ${analytics.strongestPillar.pillar.label} (${analytics.strongestPillar.sharePct}%).`
-                : 'Conclua suas primeiras tarefas ou blocos para medir a distribuição por pilar.'}{' '}
-              {primaryBlindSpot
-                ? `Ponto de atenção: ${primaryBlindSpot.label} ainda está sem registro nesta semana.`
-                : ''}
+              {analytics.activeBurnoutPause
+                ? `Modo Pausa ativo (${analytics.activeBurnoutPause.title}). Alertas de desequilíbrio e cobrança de pilares ficam pausados durante o seu descanso.`
+                : (
+                  <>
+                    {analytics.strongestPillar
+                      ? `Maior concentração em ${analytics.strongestPillar.pillar.label} (${analytics.strongestPillar.sharePct}%).`
+                      : 'Conclua suas primeiras tarefas ou blocos para medir a distribuição por pilar.'}{' '}
+                    {primaryBlindSpot
+                      ? `Ponto de atenção: ${primaryBlindSpot.label} ainda está sem registro nesta semana.`
+                      : ''}
+                  </>
+                )}
             </p>
           </div>
 
@@ -984,14 +1142,19 @@ export const ReviewTab: React.FC = () => {
               <span
                 className="h-1.5 w-1.5 rounded-full shrink-0"
                 style={{
-                  backgroundColor: state.inbox.length === 0 ? 'var(--lime)' : 'var(--coral)',
+                  backgroundColor:
+                    state.inbox.length === 0
+                      ? 'var(--lime)'
+                      : analytics.activeBurnoutPause
+                        ? 'var(--text-muted)'
+                        : 'var(--coral)',
                 }}
               />
               <span>Foco & Consistência</span>
             </div>
             <p className="text-xs sm:text-sm text-[var(--text-main)] whitespace-normal break-words leading-relaxed">
               {analytics.bestHabit && analytics.bestHabit.streak > 0
-                ? `Maior sequência ativa: ${analytics.bestHabit.title} (${analytics.bestHabit.streak}d). `
+                ? `Maior sequência ativa: ${analytics.bestHabit.title} (${analytics.bestHabit.streak}d${analytics.activeFreezePause ? ', congelada na pausa' : ''}). `
                 : ''}
               {state.inbox.length === 0
                 ? 'Caixa de Entrada zerada e sob controle.'
@@ -1510,7 +1673,7 @@ export const ReviewTab: React.FC = () => {
               <div className="divide-y divide-[var(--card-border)] border-t border-b border-[var(--card-border)]">
                 {todayHabits.map((habit) => {
                   const done = habit.completedDates.includes(todayKey);
-                  const streak = getHabitCurrentStreak(habit, todayKey);
+                  const streak = getHabitCurrentStreak(habit, todayKey, state.vacation_periods);
                   const pillar = getResolvedPillarMeta(
                     habit.pillarId,
                     state.settings.customPillars
@@ -1672,6 +1835,8 @@ export const ReviewTab: React.FC = () => {
           </div>
         </section>
       </div>
+        </>
+      )}
 
       {/* Modals */}
       <ReportExportModal open={reportModalOpen} onClose={() => setReportModalOpen(false)} />

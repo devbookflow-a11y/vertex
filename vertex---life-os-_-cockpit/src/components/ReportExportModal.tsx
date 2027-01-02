@@ -73,15 +73,20 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({ open, onCl
       role="dialog"
       aria-modal="true"
       aria-labelledby="report-export-title"
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm md:p-6 animate-fade-in print-report-overlay"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/30 dark:bg-black/60 backdrop-blur-sm p-0 md:p-5 animate-fade-in print-report-overlay"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden rounded-t-2xl md:rounded-2xl border border-input bg-card text-card-foreground shadow-2xl animate-sheet-up print-report-sheet"
+        className="w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-[var(--card-border)] dark:border-white/10 bg-card text-card-foreground shadow-2xl animate-sheet-up print-report-sheet"
       >
+        {/* Mobile grab handle */}
+        <div className="no-print flex justify-center pt-2.5 pb-1 md:hidden shrink-0">
+          <span className="h-1 w-10 rounded-full bg-foreground/15 dark:bg-white/20" />
+        </div>
+
         {/* Modal Header (Hidden on print) */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 shrink-0">
+        <div className="no-print flex items-center justify-between gap-3 border-b border-[var(--card-border)] dark:border-white/10 px-5 pt-2.5 pb-3.5 md:pt-4 md:pb-3.5 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--primary-soft)] text-primary shrink-0">
               <FileText className="h-4 w-4" />
@@ -89,11 +94,11 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({ open, onCl
             <div className="min-w-0">
               <h2
                 id="report-export-title"
-                className="text-sm sm:text-base font-semibold tracking-tight text-foreground truncate"
+                className="text-base font-semibold tracking-tight text-foreground truncate"
               >
                 Exportar Relatório Executivo
               </h2>
-              <p className="text-[11px] text-muted-foreground truncate">
+              <p className="text-xs text-muted-foreground truncate">
                 Prévia consolidada pronta para Notion, Obsidian, e-mail ou PDF
               </p>
             </div>
@@ -103,7 +108,7 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({ open, onCl
             type="button"
             onClick={onClose}
             aria-label="Fechar relatório"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-transparent text-muted-foreground hover:bg-[var(--bg-surface)] hover:border-[var(--card-border)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -315,7 +320,7 @@ export const ReportExportModal: React.FC<ReportExportModalProps> = ({ open, onCl
         </div>
 
         {/* Footer Export Actions (Hidden on print) */}
-        <div className="no-print flex flex-wrap items-center gap-2 border-t border-border bg-secondary/40 px-5 py-3.5 shrink-0">
+        <div className="no-print flex flex-wrap items-center gap-2 border-t border-[var(--card-border)] dark:border-white/10 bg-card px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shrink-0">
           <button
             type="button"
             onClick={() => {

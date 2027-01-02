@@ -160,8 +160,8 @@ export const ProfileTab: React.FC = () => {
 
     let bestHabitStreak = 0;
     for (const habit of state.habits) {
-      const hist = getHabitBestStreak(habit);
-      const curr = getHabitCurrentStreak(habit, todayKey);
+      const hist = getHabitBestStreak(habit, state.vacation_periods);
+      const curr = getHabitCurrentStreak(habit, todayKey, state.vacation_periods);
       bestHabitStreak = Math.max(bestHabitStreak, hist, curr);
     }
 
@@ -197,7 +197,15 @@ export const ProfileTab: React.FC = () => {
       totalActivityScore,
       activityLevel,
     };
-  }, [state.tasks, state.projects, state.habits, state.challenges, state.workoutPlan, state.workoutLogs]);
+  }, [
+    state.tasks,
+    state.projects,
+    state.habits,
+    state.challenges,
+    state.workoutPlan,
+    state.workoutLogs,
+    state.vacation_periods,
+  ]);
 
   const resolvedPillars = useMemo(
     () =>
@@ -522,7 +530,7 @@ export const ProfileTab: React.FC = () => {
           <span className="text-[11px] text-muted-foreground">Histórico acumulado local</span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <ObsidianKpiCard
             label="Tarefas Concluídas"
             value={String(globalStats.completedTasksCount)}

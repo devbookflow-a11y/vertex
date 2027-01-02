@@ -12,6 +12,8 @@ import { ResponsiveSheet } from './ui/ResponsiveSheet';
 import {
   DeepLinkInput,
   FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   TactileInput,
   TwoStepDeleteButton,
 } from './ui/TactileFormControls';
@@ -94,7 +96,7 @@ export const EcosystemManagerModal: React.FC = () => {
           <button
             type="button"
             onClick={editingId ? resetForm : handleClose}
-            className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
           >
             {editingId ? 'Cancelar Edição' : 'Fechar'}
           </button>
@@ -102,7 +104,7 @@ export const EcosystemManagerModal: React.FC = () => {
             type="submit"
             form="ecosystem-app-form"
             disabled={!name.trim() || !url.trim()}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-colors shrink-0"
+            className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
           >
             <Plus className="h-4 w-4 shrink-0" />
             <span>{editingId ? 'Salvar Alterações' : 'Adicionar ao Ecossistema'}</span>

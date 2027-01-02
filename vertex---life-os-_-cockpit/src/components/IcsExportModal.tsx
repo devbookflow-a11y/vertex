@@ -15,6 +15,10 @@ import {
   downloadIcsFile,
 } from '../services/icsExport';
 import { ResponsiveSheet } from './ui/ResponsiveSheet';
+import {
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+} from './ui/TactileFormControls';
 
 export const IcsExportModal: React.FC = () => {
   const { state, icsExportOpen, setIcsExportOpen, showToast } = usePlanner();
@@ -100,7 +104,7 @@ export const IcsExportModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setIcsExportOpen(false)}
-            className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
           >
             Cancelar
           </button>
@@ -108,7 +112,7 @@ export const IcsExportModal: React.FC = () => {
             type="button"
             disabled={totalSelected === 0}
             onClick={handleDownload}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-40 transition-colors shrink-0"
+            className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
           >
             <Download className="h-4 w-4 shrink-0" />
             <span>Baixar arquivo .ics</span>

@@ -27,7 +27,11 @@ import {
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   TactileInput,
+  TactileSelect,
+  TactileTextarea,
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
@@ -627,7 +631,7 @@ export const PeopleTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
             >
               Cancelar
             </button>
@@ -635,7 +639,7 @@ export const PeopleTab: React.FC = () => {
               type="submit"
               form="person-edit-form"
               disabled={!formName.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
             >
               {editingPerson ? 'Salvar Alterações' : 'Adicionar Pessoa'}
             </button>
@@ -657,20 +661,20 @@ export const PeopleTab: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <FieldLabel>Vínculo</FieldLabel>
-              <select
+              <FieldLabel htmlFor="person-rel-select">Vínculo</FieldLabel>
+              <TactileSelect
+                id="person-rel-select"
                 value={formRel}
                 onChange={(e) => setFormRel(e.target.value as PersonRelationship)}
-                className="w-full h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
               >
                 {RELATIONSHIPS.map((r) => (
                   <option key={r} value={r}>
                     {PERSON_RELATIONSHIP_LABELS[r]}
                   </option>
                 ))}
-              </select>
+              </TactileSelect>
             </div>
             <div>
               <FieldLabel htmlFor="person-bday-input">Aniversário (MM-DD ou Data)</FieldLabel>
@@ -708,7 +712,7 @@ export const PeopleTab: React.FC = () => {
                   type="button"
                   onClick={handleAddImportantDate}
                   disabled={!newDateLabel.trim() || !newDateValue.trim()}
-                  className="h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] disabled:opacity-40"
+                  className="min-h-[42px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)] disabled:opacity-40 transition-colors cursor-pointer shrink-0"
                 >
                   + Add
                 </button>
@@ -727,7 +731,7 @@ export const PeopleTab: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setFormDates((prev) => prev.filter((x) => x.id !== d.id))}
-                      className="text-[var(--text-muted)] hover:text-[var(--coral)]"
+                      className="text-[var(--text-muted)] hover:text-[var(--coral)] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -739,13 +743,13 @@ export const PeopleTab: React.FC = () => {
 
           <div>
             <FieldLabel htmlFor="person-notes-input">Notas (Opcional)</FieldLabel>
-            <textarea
+            <TactileTextarea
               id="person-notes-input"
               rows={3}
               value={formNotes}
               onChange={(e) => setFormNotes(e.target.value)}
               placeholder="Preferências, assuntos para conversar, observações..."
-              className="w-full rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] resize-none leading-relaxed"
+              className="resize-none leading-relaxed"
             />
           </div>
         </form>

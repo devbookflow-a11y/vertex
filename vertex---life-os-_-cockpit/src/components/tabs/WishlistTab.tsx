@@ -469,7 +469,7 @@ export const WishlistTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -477,7 +477,7 @@ export const WishlistTab: React.FC = () => {
               type="submit"
               form="wishlist-item-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all shrink-0 cursor-pointer"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
               <span>{editingItem ? 'Salvar Alterações' : 'Adicionar à Lista'}</span>
@@ -508,10 +508,10 @@ export const WishlistTab: React.FC = () => {
                   key={cat.id}
                   type="button"
                   onClick={() => setFormCategory(cat.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors ${
+                  className={`rounded-xl px-3 py-1.5 min-h-[38px] text-xs font-medium border transition-colors cursor-pointer ${
                     formCategory === cat.id
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                      : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
+                      ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                      : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:text-foreground hover:border-[var(--card-hover)]'
                   }`}
                 >
                   {cat.label}
@@ -523,16 +523,16 @@ export const WishlistTab: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel>Prioridade</FieldLabel>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
                 {(['high', 'medium', 'low'] as WishlistPriority[]).map((p) => (
                   <button
                     key={p}
                     type="button"
                     onClick={() => setFormPriority(p)}
-                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-lg py-1.5 min-h-[36px] text-xs font-medium transition-colors cursor-pointer ${
                       formPriority === p
-                        ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs font-semibold'
+                        : 'text-muted-foreground hover:text-foreground border border-transparent'
                     }`}
                   >
                     {WISHLIST_PRIORITY_LABELS[p]}

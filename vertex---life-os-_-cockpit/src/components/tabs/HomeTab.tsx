@@ -36,7 +36,11 @@ import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   DeepLinkInput,
   FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   TactileInput,
+  TactileSelect,
+  TactileTextarea,
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
@@ -532,8 +536,8 @@ export const HomeTab: React.FC = () => {
       </div>
 
       {/* Top 4 Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-1.5 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Pendentes / Atrasadas
@@ -799,15 +803,14 @@ export const HomeTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="home-maintenance-form"
-              className="flex-1 sm:flex-none rounded-xl px-5 py-2 text-sm font-semibold text-white shrink-0"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
             >
               {editingItem ? 'Salvar Alterações' : 'Adicionar'}
             </button>
@@ -818,16 +821,15 @@ export const HomeTab: React.FC = () => {
           {/* Segmented Control: Recorrente | Única / Avulsa */}
           <div className="space-y-1.5">
             <FieldLabel>Tipo de Manutenção</FieldLabel>
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] p-1">
               <button
                 type="button"
                 onClick={() => setFormType('recurring')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
                   formType === 'recurring'
-                    ? 'text-white shadow-sm'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
-                style={formType === 'recurring' ? { backgroundColor: 'var(--accent)' } : undefined}
               >
                 <Repeat className="h-3.5 w-3.5 shrink-0" />
                 <span>Recorrente</span>
@@ -835,12 +837,11 @@ export const HomeTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setFormType('one_time')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] rounded-lg px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
                   formType === 'one_time'
-                    ? 'text-white shadow-sm'
+                    ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
-                style={formType === 'one_time' ? { backgroundColor: 'var(--accent)' } : undefined}
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>Única / Avulsa</span>
@@ -862,18 +863,17 @@ export const HomeTab: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel htmlFor="home-area">Ambiente / Categoria</FieldLabel>
-              <select
+              <TactileSelect
                 id="home-area"
                 value={formArea}
                 onChange={(e) => setFormArea(e.target.value as HomeArea)}
-                className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] focus:outline-none focus:ring-2"
               >
                 {HOME_AREAS.map((area) => (
                   <option key={area} value={area}>
                     {HOME_AREA_LABELS[area]}
                   </option>
                 ))}
-              </select>
+              </TactileSelect>
             </div>
 
             <div>
@@ -985,13 +985,12 @@ export const HomeTab: React.FC = () => {
             <FieldLabel htmlFor="home-notes">
               Prestador, modelo do aparelho ou observações (opcional)
             </FieldLabel>
-            <textarea
+            <TactileTextarea
               id="home-notes"
               rows={3}
               value={formNotes}
               onChange={(e) => setFormNotes(e.target.value)}
               placeholder="Nome do técnico, telefone, peça usada, garantia..."
-              className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2"
             />
           </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -25,6 +25,8 @@ import {
 
 interface AuthScreenProps {
   onAuthenticated: (session: AuthSession) => void;
+  initialInfoMessage?: string | null;
+  onDismissInitialInfo?: () => void;
 }
 
 type AuthTabMode = 'signin' | 'signup';
@@ -51,7 +53,11 @@ const GoogleMark: React.FC = () => (
   </svg>
 );
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  onAuthenticated,
+  initialInfoMessage = null,
+  onDismissInitialInfo,
+}) => {
   const { showToast } = usePlanner();
 
   const [tabMode, setTabMode] = useState<AuthTabMode>('signin');
@@ -62,14 +68,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(initialInfoMessage);
   const [showLocalQuickAction, setShowLocalQuickAction] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialInfoMessage) {
+      setInfoMessage(initialInfoMessage);
+    }
+  }, [initialInfoMessage]);
 
   const clearFeedback = () => {
     setErrorMessage(null);
     setInfoMessage(null);
     setShowLocalQuickAction(false);
+    onDismissInitialInfo?.();
   };
 
   const handleSwitchTab = (next: AuthTabMode) => {
@@ -606,7 +619,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
       {/* Lightweight Terms & Privacy Modal */}
       {legalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60 backdrop-blur-sm p-0 md:p-5 animate-fade-in"
           role="dialog"
           aria-modal="true"
           aria-labelledby="vertex-legal-title"
@@ -614,11 +627,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111116] p-5 shadow-2xl space-y-4 animate-fade-in"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-white/10 bg-[#111116] shadow-2xl animate-sheet-up"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="vertex-legal-title" className="text-sm font-semibold text-white">
+            <div className="flex justify-center pt-2.5 pb-1 md:hidden shrink-0">
+              <span className="h-1 w-10 rounded-full bg-white/20" />
+            </div>
+
+            <div className="flex items-start justify-between gap-3 px-5 pt-2.5 pb-3.5 md:pt-4 md:pb-3.5 border-b border-white/10 shrink-0">
+              <div className="min-w-0">
+                <h2 id="vertex-legal-title" className="text-base font-semibold tracking-tight text-white">
                   Termos & Privacidade — Vertex
                 </h2>
                 <p className="text-xs text-zinc-400 mt-0.5">
@@ -629,13 +646,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
                 type="button"
                 onClick={() => setLegalOpen(false)}
                 aria-label="Fechar"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-zinc-400 hover:bg-white/[0.06] hover:text-white transition-colors shrink-0 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="space-y-2.5 text-xs text-zinc-300 leading-relaxed">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-3 text-xs text-zinc-300 leading-relaxed">
               <p>
                 O <strong className="text-white">Vertex (Life OS)</strong> armazena suas tarefas,
                 rotinas, metas, treinos e anotações prioritariamente no armazenamento local do seu
@@ -652,11 +669,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthenticated }) => {
               </p>
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-white/10">
+            <div className="shrink-0 flex justify-end px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setLegalOpen(false)}
-                className="rounded-lg bg-[#8057E3] hover:bg-[#8E66ED] px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center min-h-[40px] rounded-xl bg-[#8057E3] hover:bg-[#8E66ED] px-5 py-2 text-xs sm:text-sm font-semibold text-white transition-all active:scale-[0.98] cursor-pointer"
               >
                 Entendi
               </button>

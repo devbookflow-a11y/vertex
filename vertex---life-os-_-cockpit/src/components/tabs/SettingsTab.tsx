@@ -16,6 +16,9 @@ import {
   LogOut,
   Moon,
   Palette,
+  PauseCircle,
+  Pencil,
+  Plus,
   RotateCcw,
   SlidersHorizontal,
   Sun,
@@ -35,23 +38,31 @@ import {
   PillarId,
   ROUTINE_RESET_PRESETS,
   UiDensity,
+  VACATION_PERIOD_TYPE_LABELS,
   VertexAccentId,
   WeekStartDay,
+  diffDaysBetweenKeys,
+  formatDateKeyBR,
   formatHoursMinutes,
   getHomeMaintenanceType,
   getResolvedPillarList,
   getTodayDateKey,
+  getVacationPeriodStatus,
   normalizeRoutineResetTime,
 } from '../../types/planner';
 import { playFocusCompleteChime } from '../../utils/sound';
-import { FieldLabel, TactileInput } from '../ui/TactileFormControls';
+import {
+  FieldLabel,
+  TactileInput,
+  TwoStepDeleteButton,
+} from '../ui/TactileFormControls';
 import { ThemePaletteDots } from '../ThemeSwitcher';
 import { PillarBadge } from '../PillarBadge';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { CloudSyncSection } from '../CloudSyncSection';
 import { BrandLogo } from '../BrandLogo';
 
-type SettingsSectionId = 'appearance' | 'planning' | 'notifications' | 'data';
+type SettingsSectionId = 'appearance' | 'planning' | 'vacations' | 'notifications' | 'data';
 
 const SURFACE_CARD =
   'bento rounded-2xl text-[var(--text-main)] transition-colors duration-150';
@@ -95,6 +106,13 @@ const SETTINGS_TABS: {
     shortLabel: 'Planejamento',
     desc: 'Capacidade, foco e pilares',
     icon: SlidersHorizontal,
+  },
+  {
+    id: 'vacations',
+    label: 'Férias & Pausas',
+    shortLabel: 'Férias & Pausas',
+    desc: 'Modo Pausa, recessos e streaks',
+    icon: PauseCircle,
   },
   {
     id: 'notifications',
@@ -145,6 +163,8 @@ export const SettingsTab: React.FC = () => {
     setIcsExportOpen,
     setEcosystemManagerOpen,
     setHolidaysManagerOpen,
+    openVacationModal,
+    deleteVacationPeriod,
     navigateTo,
     showToast,
   } = usePlanner();
@@ -173,6 +193,18 @@ export const SettingsTab: React.FC = () => {
     () => getResolvedPillarList(state.settings.customPillars),
     [state.settings.customPillars]
   );
+
+  const todayKey = getTodayDateKey();
+  const sortedVacationPeriods = useMemo(() => {
+    const orderRank = { active: 0, scheduled: 1, completed: 2 } as const;
+    return [...(state.vacation_periods ?? [])].sort((a, b) => {
+      const sa = getVacationPeriodStatus(a, todayKey);
+      const sb = getVacationPeriodStatus(b, todayKey);
+      if (orderRank[sa] !== orderRank[sb]) return orderRank[sa] - orderRank[sb];
+      if (sa === 'completed') return b.endDate.localeCompare(a.endDate);
+      return a.startDate.localeCompare(b.startDate);
+    });
+  }, [state.vacation_periods, todayKey]);
 
   const notificationPermissionMeta = useMemo(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -392,8 +424,24 @@ export const SettingsTab: React.FC = () => {
             <div className="divide-y divide-[var(--card-border)]">
               <button
                 type="button"
-                onClick={() => setHolidaysManagerOpen(true)}
+                onClick={() => setActiveSection('vacations')}
                 className="w-full flex items-center justify-between gap-2.5 py-2.5 first:pt-1 text-left text-xs font-medium text-[var(--text-main)] hover:text-[var(--accent)] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0 flex-1">
+                  <PauseCircle className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="whitespace-normal break-words leading-snug">
+                    Férias &amp; Pausas
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                  {(state.vacation_periods ?? []).length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHolidaysManagerOpen(true)}
+                className="w-full flex items-center justify-between gap-2.5 py-2.5 text-left text-xs font-medium text-[var(--text-main)] hover:text-[var(--accent)] transition-colors"
               >
                 <span className="inline-flex items-center gap-2.5 min-w-0 flex-1">
                   <CalendarOff className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
@@ -995,16 +1043,167 @@ export const SettingsTab: React.FC = () => {
           )}
 
           {/* =====================================================
+              ABA: FÉRIAS & PAUSAS (MODO PAUSA)
+             ===================================================== */}
+          {activeSection === 'vacations' && (
+            <div className="space-y-4 animate-fade-in">
+              <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-5 w-full max-w-full overflow-hidden`}>
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <PauseCircle className="h-4 w-4 text-[var(--accent)] shrink-0" />
+                      <h2 className="text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                        Férias &amp; Pausas
+                      </h2>
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-relaxed max-w-xl">
+                      Programe férias totais ou recessos parciais para pausar blocos fixos e
+                      tarefas recorrentes, congelar streaks sem zerar sua sequência e proteger
+                      suas métricas de Revisão &amp; Analytics.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openVacationModal(null)}
+                    className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all min-h-[40px] shrink-0 whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span>Nova Pausa</span>
+                  </button>
+                </div>
+
+                {sortedVacationPeriods.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[var(--card-border)] bg-[var(--bg-surface)]/45 px-5 py-8 text-center space-y-3">
+                    <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
+                      <PauseCircle className="h-5 w-5" />
+                    </span>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-[var(--text-main)]">
+                        Nenhuma pausa programada
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto leading-relaxed">
+                        Cadastre seus períodos de férias ou recessos para descansar sem gerar
+                        atrasos nem quebrar seus streaks.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openVacationModal(null)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)] transition-colors min-h-[38px] cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Agendar primeira pausa</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {sortedVacationPeriods.map((period) => {
+                      const status = getVacationPeriodStatus(period, todayKey);
+                      const days = diffDaysBetweenKeys(period.startDate, period.endDate) + 1;
+                      const statusMeta =
+                        status === 'active'
+                          ? {
+                              label: 'Ativa agora',
+                              cls: 'border-[var(--accent)]/40 bg-[var(--accent-tint)] text-[var(--accent)]',
+                            }
+                          : status === 'scheduled'
+                            ? {
+                                label: 'Agendada',
+                                cls: 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-main)]',
+                              }
+                            : {
+                                label: 'Concluída',
+                                cls: 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)]',
+                              };
+
+                      const activeTags = [
+                        period.pauseFixedBlocks ? 'Blocos fixos pausados' : null,
+                        period.pauseRecurringTasks ? 'Recorrentes pausadas' : null,
+                        period.freezeStreaks ? 'Streaks congelados' : null,
+                        period.hideBurnoutAlerts ? 'Sem alertas de burnout' : null,
+                      ].filter(Boolean) as string[];
+
+                      return (
+                        <div
+                          key={period.id}
+                          className={`rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/55 p-4 space-y-3 w-full max-w-full overflow-hidden transition-colors ${
+                            status === 'completed' ? 'opacity-75' : ''
+                          }`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <h3 className="text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                                {period.title}
+                              </h3>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 ${statusMeta.cls}`}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                                <span className="rounded-md border border-[var(--card-border)] bg-[var(--card)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                                  {VACATION_PERIOD_TYPE_LABELS[period.type]}
+                                </span>
+                              </div>
+
+                              <p className="text-xs font-mono tabular-nums text-[var(--text-muted)] break-words">
+                                {formatDateKeyBR(period.startDate)} – {formatDateKeyBR(period.endDate)}{' '}
+                                <span className="font-sans">
+                                  ({days} {days === 1 ? 'dia' : 'dias'})
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-1 sm:pt-0">
+                              <button
+                                type="button"
+                                onClick={() => openVacationModal(period)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[34px] whitespace-nowrap cursor-pointer"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                                <span>Editar</span>
+                              </button>
+                              <TwoStepDeleteButton
+                                onConfirmDelete={() => deleteVacationPeriod(period.id)}
+                                label="Excluir"
+                              />
+                            </div>
+                          </div>
+
+                          {activeTags.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--card-border)]/70">
+                              {activeTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="rounded-md border border-[var(--card-border)] bg-[var(--card)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* =====================================================
               ABA 3: NOTIFICAÇÕES & ATALHOS
              ===================================================== */}
           {activeSection === 'notifications' && (
             <div className="space-y-4 animate-fade-in">
-              <section className={`${SURFACE_CARD} p-5 space-y-5`}>
+              <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-5 w-full max-w-full overflow-hidden`}>
                 <div>
                   <h2 className="text-base font-semibold tracking-tight text-foreground">
                     Notificações & Atalhos
                   </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words leading-snug">
                     Lembretes locais, áudio do timer Pomodoro e links externos do ecossistema
                   </p>
                 </div>
@@ -1012,23 +1211,25 @@ export const SettingsTab: React.FC = () => {
                 {/* Local Browser Notifications */}
                 <div className="rounded-xl border border-border bg-secondary/45 p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground min-w-0">
                           {state.settings.notificationsEnabled ? (
-                            <BellRing className="h-4 w-4 text-success" />
+                            <BellRing className="h-4 w-4 text-success shrink-0" />
                           ) : (
-                            <Bell className="h-4 w-4 text-muted-foreground" />
+                            <Bell className="h-4 w-4 text-muted-foreground shrink-0" />
                           )}
-                          <span>Notificações Locais do Navegador</span>
+                          <span className="whitespace-normal break-words leading-snug">
+                            Notificações Locais do Navegador
+                          </span>
                         </span>
                         <span
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${notificationPermissionMeta.tone}`}
+                          className={`self-start sm:self-center rounded-md border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 ${notificationPermissionMeta.tone}`}
                         >
                           {notificationPermissionMeta.label}
                         </span>
                       </div>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-muted-foreground whitespace-normal break-words leading-snug">
                         Opcional (opt-in): dispara alertas locais de prioridades Top 3 e prazos de Casa.
                       </p>
                     </div>
@@ -1182,17 +1383,17 @@ export const SettingsTab: React.FC = () => {
           {activeSection === 'data' && (
             <div className="space-y-4 animate-fade-in">
               {/* Local JSON Backup & Calendar Export */}
-              <section className={`${SURFACE_CARD} p-5 space-y-4`}>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-semibold tracking-tight text-foreground">
+              <section className={`${SURFACE_CARD} p-4 sm:p-5 space-y-4 w-full max-w-full overflow-hidden`}>
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-base font-semibold tracking-tight text-foreground whitespace-normal break-words leading-snug">
                       Portabilidade & Backup Local
                     </h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5 whitespace-normal break-words leading-snug">
                       Seus dados ficam salvos instantaneamente no navegador com compatibilidade total em `.json`
                     </p>
                   </div>
-                  <span className="rounded-lg border border-border bg-secondary px-2.5 py-1 text-[11px] text-muted-foreground tabular-nums">
+                  <span className="self-start sm:self-auto rounded-lg border border-border bg-secondary px-2.5 py-1 text-[11px] text-muted-foreground tabular-nums break-words">
                     Último backup: <strong className="text-foreground">{formatBackupTimestamp(state.settings.lastBackupAt)}</strong>
                   </span>
                 </div>
@@ -1235,21 +1436,21 @@ export const SettingsTab: React.FC = () => {
                 </div>
 
                 {/* Google Calendar .ics Shortcut */}
-                <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-foreground">
+                <div className="pt-2 border-t border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground whitespace-normal break-words leading-snug">
                       Calendário Externo (Google Calendar / Apple / Outlook)
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground whitespace-normal break-words leading-snug">
                       Exporte tarefas futuras, metas, viagens e aniversários em formato padrão `.ics`
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIcsExportOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-primary/35 bg-[var(--primary-soft)] px-3.5 py-2 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground transition-colors min-h-[38px]"
+                    className="self-start sm:self-center inline-flex items-center gap-1.5 rounded-xl border border-primary/35 bg-[var(--primary-soft)] px-3.5 py-2 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground transition-colors min-h-[38px] whitespace-nowrap shrink-0"
                   >
-                    <Calendar className="h-3.5 w-3.5" />
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
                     <span>Exportar .ics</span>
                   </button>
                 </div>
@@ -1258,14 +1459,14 @@ export const SettingsTab: React.FC = () => {
               </section>
 
               {/* Cloud Sync Readiness (Supabase Sync Ready) */}
-              <section className={`${SURFACE_CARD} p-5`}>
+              <section className={`${SURFACE_CARD} p-4 sm:p-5 w-full max-w-full overflow-hidden`}>
                 <CloudSyncSection />
               </section>
 
               {/* Danger Zone (2-step confirmations) */}
               <section
                 aria-labelledby="danger-zone-heading"
-                className="rounded-2xl border border-destructive/35 bg-card p-5 space-y-4"
+                className="rounded-2xl border border-destructive/35 bg-card p-4 sm:p-5 space-y-4 w-full max-w-full overflow-hidden"
               >
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-destructive" />

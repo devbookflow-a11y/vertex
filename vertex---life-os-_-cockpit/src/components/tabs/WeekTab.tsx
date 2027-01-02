@@ -37,6 +37,7 @@ import {
   getResolvedPillarList,
   getTodayDateKey,
   getTodayDayOfWeek,
+  isDateInPause,
   isTaskCompletedOnDate,
   isTaskTop3ForDate,
 } from '../../types/planner';
@@ -109,11 +110,25 @@ export const WeekTab: React.FC<WeekTabProps> = ({ embedded = false }) => {
     [state.settings, state.timeBlocks]
   );
 
+  const isBurnoutAlertsHiddenToday = useMemo(
+    () => Boolean(isDateInPause(todayKey, state.vacation_periods, 'hideBurnoutAlerts')),
+    [todayKey, state.vacation_periods]
+  );
+
+  const isRecurringPausedToday = useMemo(
+    () => Boolean(isDateInPause(todayKey, state.vacation_periods, 'pauseRecurringTasks')),
+    [todayKey, state.vacation_periods]
+  );
+
   // Compute pending duration per weekday to detect "Dia Cheio" overload
   const overloadedDays = useMemo(() => {
+    if (isBurnoutAlertsHiddenToday) return [];
     const minutesByDay = new Map<number, number>();
     for (const task of state.tasks) {
       if (task.archived || task.itemType === 'event' || isTaskCompletedOnDate(task, todayKey)) {
+        continue;
+      }
+      if (isRecurringPausedToday && task.recurrence !== 'none') {
         continue;
       }
       if (typeof task.plannedDay === 'number' && task.plannedDay >= 0 && task.plannedDay <= 6) {
@@ -127,7 +142,13 @@ export const WeekTab: React.FC<WeekTabProps> = ({ embedded = false }) => {
       day: d,
       minutes: minutesByDay.get(d.id) ?? 0,
     })).filter((entry) => entry.minutes > dailyCapacityMinutes);
-  }, [state.tasks, dailyCapacityMinutes, todayKey]);
+  }, [
+    state.tasks,
+    dailyCapacityMinutes,
+    todayKey,
+    isBurnoutAlertsHiddenToday,
+    isRecurringPausedToday,
+  ]);
 
   const toggleSubtaskExpand = (taskId: string) => {
     setExpandedSubtaskIds((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
@@ -202,8 +223,8 @@ export const WeekTab: React.FC<WeekTabProps> = ({ embedded = false }) => {
   }, [state.tasks, state.settings.customPillars, activeWeekTasks, todayKey]);
 
   const neglectedPillars = useMemo(
-    () => pillarStats.filter((p) => p.neglected),
-    [pillarStats]
+    () => (isBurnoutAlertsHiddenToday ? [] : pillarStats.filter((p) => p.neglected)),
+    [pillarStats, isBurnoutAlertsHiddenToday]
   );
 
   const dayFilteredTasks = useMemo(() => {

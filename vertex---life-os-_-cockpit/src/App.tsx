@@ -20,6 +20,8 @@ import { TaskEditModal } from './components/TaskEditModal';
 import { EcosystemManagerModal } from './components/EcosystemManagerModal';
 import { IcsExportModal } from './components/IcsExportModal';
 import { HolidaysManagerModal } from './components/HolidaysManagerModal';
+import { VacationPeriodModal } from './components/VacationPeriodModal';
+import { ActiveVacationBanner } from './components/ActiveVacationBanner';
 import { FocusedWorkoutPlayer } from './components/workouts/FocusedWorkoutPlayer';
 import { ActiveWorkoutResumeBanner } from './components/workouts/ActiveWorkoutResumeBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -99,7 +101,7 @@ const CockpitShell: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen flex bg-[var(--bg)] text-[var(--text-main)] app-shell-root">
+    <div className="relative min-h-screen w-full max-w-full overflow-x-clip flex bg-[var(--bg)] text-[var(--text-main)] app-shell-root">
       {/* Subtle Fixed Ambient Glow at Top */}
       <div
         className="fixed inset-x-0 top-0 h-[400px] ambient-glow z-0 pointer-events-none"
@@ -117,8 +119,9 @@ const CockpitShell: React.FC = () => {
       >
         <Header isSidebarCollapsed={isSidebarCollapsed} />
 
-        <main className="flex-1 w-full mx-auto max-w-6xl px-4 md:px-6 lg:px-8 pt-[calc(72px+env(safe-area-inset-top))] md:pt-[calc(80px+env(safe-area-inset-top))] lg:pt-5 pb-[calc(110px+env(safe-area-inset-bottom))] md:pb-20 lg:pb-12">
+        <main className="flex-1 w-full min-w-0 mx-auto max-w-6xl px-4 md:px-6 lg:px-8 pt-[calc(72px+env(safe-area-inset-top))] md:pt-[calc(80px+env(safe-area-inset-top))] lg:pt-5 pb-[calc(110px+env(safe-area-inset-bottom))] md:pb-20 lg:pb-12">
           <ActiveWorkoutResumeBanner />
+          <ActiveVacationBanner />
           {activeTab === 'planning' && <PlanningTab />}
           {activeTab === 'habits' && <HabitsTab />}
           {activeTab === 'routines' && <RoutinesTab />}
@@ -155,6 +158,7 @@ const CockpitShell: React.FC = () => {
       <EcosystemManagerModal />
       <IcsExportModal />
       <HolidaysManagerModal />
+      <VacationPeriodModal />
       <FocusedWorkoutPlayer />
 
       {/* Smartphone Bento Hub Drawer ("Menu" in Bottom Tab Bar) */}
@@ -170,12 +174,41 @@ const CockpitShell: React.FC = () => {
 };
 
 const AuthGate: React.FC = () => {
-  const { session, setSession } = useAuth();
+  const {
+    session,
+    authLoading,
+    setSession,
+    sessionExpiredNotice,
+    clearSessionExpiredNotice,
+  } = useAuth();
+
+  if (authLoading) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Verificando sessão"
+        className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 bg-[var(--bg)] text-[var(--text-main)] px-6 select-none"
+      >
+        <img
+          src="/icon-192x192.png"
+          alt="Vertex"
+          draggable={false}
+          className="h-12 w-12 rounded-2xl object-cover ring-1 ring-[var(--border)] shadow-sm"
+        />
+        <div className="h-5 w-5 rounded-full border-2 border-[var(--border)] border-t-[var(--accent)] animate-spin" />
+      </div>
+    );
+  }
 
   if (!session) {
     return (
       <>
-        <AuthScreen onAuthenticated={setSession} />
+        <AuthScreen
+          onAuthenticated={setSession}
+          initialInfoMessage={sessionExpiredNotice}
+          onDismissInitialInfo={clearSessionExpiredNotice}
+        />
         <Toast />
       </>
     );

@@ -295,7 +295,7 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
                 onRemove();
                 onClose();
               }}
-              className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-medium text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors shrink-0"
+              className="mr-auto inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/12 transition-colors shrink-0 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Remover Imagem</span>
@@ -304,7 +304,7 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
           >
             Cancelar
           </button>
@@ -312,7 +312,7 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
             type="submit"
             form="exercise-image-form"
             disabled={compressing || !activePreviewSrc}
-            className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-45 disabled:pointer-events-none transition-colors shrink-0"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none transition-all shrink-0 cursor-pointer"
           >
             Salvar Imagem
           </button>
@@ -321,7 +321,7 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
     >
       <form id="exercise-image-form" onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented control: Enviar Foto vs Colar URL */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 border border-border/60">
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
           <button
             type="button"
             onClick={() => {
@@ -329,10 +329,10 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
               setError(null);
               setPreviewError(false);
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 min-h-[38px] text-xs font-medium transition-all cursor-pointer ${
               mode === 'upload'
-                ? 'bg-background text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
             }`}
           >
             <Upload className="h-3.5 w-3.5" />
@@ -345,10 +345,10 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
               setError(null);
               setPreviewError(false);
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 min-h-[38px] text-xs font-medium transition-all cursor-pointer ${
               mode === 'url'
-                ? 'bg-background text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
             }`}
           >
             <Link2 className="h-3.5 w-3.5" />
@@ -429,7 +429,6 @@ export const ExerciseImageModal: React.FC<ExerciseImageModalProps> = ({
                 setPreviewError(false);
               }}
               placeholder="https://exemplo.com/exercicio.jpg"
-              autoFocus
             />
             <p className="text-[11px] text-muted-foreground">
               Cole o link direto de uma imagem de execução ou GIF estático do exercício.

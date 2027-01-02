@@ -17,6 +17,7 @@ import {
   Layers,
   Lock,
   Minus,
+  PauseCircle,
   Pencil,
   Plane,
   Play,
@@ -49,12 +50,14 @@ import {
   getResolvedPillarMeta,
   getTaskOccurrencesOnDate,
   getTodayDateKey,
+  isDateInPause,
   isHomeMaintenanceCompleted,
   isTaskCompletedOnDate,
   isTaskTop3ForDate,
   isTimeBlockActiveOnDate,
   isTimeBlockActiveOnDay,
   isTimeBlockSuppressedByHoliday,
+  isTimeBlockSuppressedByVacation,
   isTimeBlockWithinDateRange,
   parseDateKey,
   parseTimeToMinutes,
@@ -392,9 +395,9 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
     state,
     toggleTaskCompleted,
     updateTask,
-    toggleTimeBlockToday,
     openFocusMode,
     setHolidaysManagerOpen,
+    openVacationModal,
     navigateTo,
     showToast,
   } = usePlanner();
@@ -467,7 +470,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
 
   // Tasks belonging to activeDateKey (exact dueDate + Top 3 when today + projected recurrences)
   const dayOccurrences = useMemo(() => {
-    const raw = getTaskOccurrencesOnDate(state.tasks, activeDateKey);
+    const raw = getTaskOccurrencesOnDate(state.tasks, activeDateKey, state.vacation_periods);
     // Ensure all active Top 3 tasks strictly for today are included
     const merged = isSelectedToday
       ? (() => {
@@ -486,7 +489,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
       return merged.filter((o) => o.task.itemType === 'event');
     }
     return merged;
-  }, [state.tasks, activeDateKey, isSelectedToday, todayKey, itemFilter]);
+  }, [state.tasks, state.vacation_periods, activeDateKey, isSelectedToday, todayKey, itemFilter]);
 
   const unscheduledOccurrences = useMemo(() => {
     return dayOccurrences
@@ -641,7 +644,44 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
     activeDateKey,
   ]);
 
-  // Build unified timeline events (Scheduled Tasks + TimeBlocks filtered by weekday, validity & holidays)
+  // Active vacation / pause period on activeDateKey
+  const activeVacationPause = useMemo(
+    () => isDateInPause(activeDateKey, state.vacation_periods),
+    [activeDateKey, state.vacation_periods]
+  );
+
+  const fixedBlocksPausedByVacation = useMemo(
+    () => Boolean(isDateInPause(activeDateKey, state.vacation_periods, 'pauseFixedBlocks')),
+    [activeDateKey, state.vacation_periods]
+  );
+
+  const recurringPausedByVacation = useMemo(
+    () => Boolean(isDateInPause(activeDateKey, state.vacation_periods, 'pauseRecurringTasks')),
+    [activeDateKey, state.vacation_periods]
+  );
+
+  const vacationSuspendedBlocksCount = useMemo(() => {
+    if (itemFilter !== 'all' || !fixedBlocksPausedByVacation) return 0;
+    const baseBlocks = isSelectedToday
+      ? state.timeBlocks
+      : state.timeBlocks.filter((b) => b.type === 'fixed');
+    return baseBlocks.filter(
+      (b) =>
+        isTimeBlockActiveOnDay(b, activeDow) &&
+        isTimeBlockWithinDateRange(b, activeDateKey) &&
+        isTimeBlockSuppressedByVacation(b, activeDateKey, state.vacation_periods)
+    ).length;
+  }, [
+    itemFilter,
+    fixedBlocksPausedByVacation,
+    isSelectedToday,
+    state.timeBlocks,
+    state.vacation_periods,
+    activeDow,
+    activeDateKey,
+  ]);
+
+  // Build unified timeline events (Scheduled Tasks + TimeBlocks filtered by weekday, validity, holidays & vacations)
   const allEvents = useMemo<TimelineEvent[]>(() => {
     const list: TimelineEvent[] = [];
 
@@ -650,7 +690,9 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
         isSelectedToday
           ? state.timeBlocks
           : state.timeBlocks.filter((b) => b.type === 'fixed')
-      ).filter((b) => isTimeBlockActiveOnDate(b, activeDateKey, state.holidays));
+      ).filter((b) =>
+        isTimeBlockActiveOnDate(b, activeDateKey, state.holidays, state.vacation_periods)
+      );
 
       for (const block of relevantBlocks) {
         const s = parseTimeToMinutes(block.startTime);
@@ -689,6 +731,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
     itemFilter,
     state.timeBlocks,
     state.holidays,
+    state.vacation_periods,
     scheduledOccurrences,
     isSelectedToday,
     activeDateKey,
@@ -1376,17 +1419,17 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
           className={`${compactSingleColumn ? '' : 'lg:col-span-8'} bento rounded-2xl overflow-hidden flex flex-col`}
         >
           {/* Grid Toolbar */}
-          <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--card-border)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 flex-1">
               <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 {DAYS_OF_WEEK[activeDow].full} · {formatDateKeyLongPT(activeDateKey)}
               </h2>
               {isSelectedToday && (
-                <span className="rounded-full bg-[var(--accent-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] shrink-0">
+                <span className="rounded-full bg-[var(--accent-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)] shrink-0 whitespace-nowrap">
                   Hoje
                 </span>
               )}
-              <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+              <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums shrink-0 whitespace-nowrap">
                 {scheduledOccurrences.length}{' '}
                 {itemFilter === 'events'
                   ? scheduledOccurrences.length === 1
@@ -1401,14 +1444,14 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                       : 'itens'}
               </span>
               {conflictCount > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#D9A600] dark:text-[#F9D354] tabular-nums">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#D9A600] dark:text-[#F9D354] tabular-nums whitespace-nowrap">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                   <span>{conflictCount} em sobreposição</span>
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-start sm:self-center">
               {isSelectedToday && (
                 <button
                   type="button"
@@ -1448,6 +1491,42 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
             </div>
           </div>
 
+          {/* Subtle Active Vacation / Pause Strip */}
+          {activeVacationPause && (
+            <div className="px-4 sm:px-5 py-2.5 border-b border-[var(--card-border)] bg-[var(--bg-surface)]/80 shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <PauseCircle className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-semibold text-[var(--text-main)] whitespace-normal break-words">
+                      {activeVacationPause.title}
+                    </span>
+                    {fixedBlocksPausedByVacation && (
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        · Blocos fixos pausados
+                        {vacationSuspendedBlocksCount > 0
+                          ? ` (${vacationSuspendedBlocksCount})`
+                          : ''}
+                      </span>
+                    )}
+                    {recurringPausedByVacation && (
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        · Recorrentes pausadas
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openVacationModal(activeVacationPause)}
+                className="self-start sm:self-center text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] underline underline-offset-2 shrink-0 whitespace-nowrap"
+              >
+                Ajustar pausa
+              </button>
+            </div>
+          )}
+
           {/* Compact Holiday Banner + Collapsible Suspended Blocks (ZERO TRUNCATE) */}
           {activeHolidays.length > 0 && (
             <div
@@ -1457,7 +1536,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                 backgroundColor: 'color-mix(in srgb, var(--coral) 8%, transparent)',
               }}
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0 flex-1">
                   <Sparkles
                     className="h-3.5 w-3.5 shrink-0 self-start mt-0.5"
@@ -1577,11 +1656,11 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               style={{ height: `${totalGridHeight}px` }}
             >
               {/* Left Time Gutter */}
-              <div className="w-14 sm:w-16 shrink-0 border-r border-border/70 dark:border-white/[0.06] relative bg-card/40 dark:bg-[#0D0D12]">
+              <div className="w-12 sm:w-16 shrink-0 border-r border-border/70 dark:border-white/[0.06] relative bg-card/40 dark:bg-[#0D0D12]">
                 {hours.map((hour, idx) => (
                   <div
                     key={hour}
-                    className="absolute left-0 right-0 pr-2.5 text-right"
+                    className="absolute left-0 right-0 pr-1.5 sm:pr-2.5 text-right"
                     style={{ top: `${idx * HOUR_HEIGHT}px`, height: `${HOUR_HEIGHT}px` }}
                   >
                     <span
@@ -1691,8 +1770,6 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                       const leftPct = colIndex * widthPct;
 
                       const block = event.block;
-                      const isDoneToday =
-                        isSelectedToday && (block.completedDates ?? []).includes(todayKey);
                       const isFixed = block.type === 'fixed';
                       const pillarMeta = getResolvedPillarMeta(
                         block.pillar,
@@ -1704,7 +1781,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                           key={event.id}
                           className={`absolute rounded-xl border border-dashed border-l-[3px] h-auto transition-all duration-150 ${
                             hasOverlappingForeground ? 'pointer-events-none' : 'pointer-events-auto'
-                          } ${isDoneToday ? 'opacity-50' : ''}`}
+                          }`}
                           style={{
                             top: `${topPx + 1}px`,
                             minHeight: `${heightPx}px`,
@@ -1718,85 +1795,68 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                             borderLeftStyle: 'solid',
                           }}
                         >
-                          <div
-                            className={`flex items-start gap-1.5 ${
-                              isCompact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                          <button
+                            type="button"
+                            onClick={() => onEditTimeBlock(block)}
+                            title={`${block.title} (${block.startTime} – ${block.endTime}) · ${isFixed ? 'Bloco Fixo' : 'Bloco Temático'}`}
+                            className={`pointer-events-auto block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/45 rounded-xl group/blk ${
+                              isCompact ? 'px-2.5 py-1.5 md:py-1' : 'px-2.5 py-2 md:py-1.5'
                             }`}
                           >
-                            {isSelectedToday && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleTimeBlockToday(block.id);
-                                }}
-                                aria-label={
-                                  isDoneToday
-                                    ? `Desmarcar bloco ${block.title}`
-                                    : `Marcar bloco ${block.title} como executado`
-                                }
-                                className="pointer-events-auto flex h-5 w-5 items-center justify-center rounded-full shrink-0 self-start mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50"
-                              >
-                                <span
-                                  className="flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors"
-                                  style={
-                                    isDoneToday
-                                      ? {
-                                          backgroundColor: 'var(--lime)',
-                                          borderColor: 'var(--lime)',
-                                          color: '#050507',
-                                        }
-                                      : {
-                                          borderColor: 'var(--card-hover)',
-                                        }
-                                  }
-                                >
-                                  {isDoneToday && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                                </span>
-                              </button>
-                            )}
+                            {/* Mobile Row 1: Icon + Pillar Dot + Compact Time */}
+                            <div className="flex md:hidden items-center gap-1.5 min-w-0 mb-1">
+                              {isFixed ? (
+                                <Lock className="h-3 w-3 text-[var(--text-muted)] shrink-0" />
+                              ) : (
+                                <Layers className="h-3 w-3 text-[var(--text-muted)] shrink-0" />
+                              )}
+                              <span
+                                className="h-1.5 w-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: pillarMeta.hex }}
+                                aria-hidden="true"
+                              />
+                              <span className="font-mono text-[11px] font-medium text-[var(--text-muted)] tabular-nums whitespace-nowrap shrink-0">
+                                {block.startTime}–{block.endTime}
+                              </span>
+                            </div>
 
-                            <button
-                              type="button"
-                              onClick={() => onEditTimeBlock(block)}
-                              title={`${block.title} (${block.startTime} – ${block.endTime}) · ${isFixed ? 'Bloco Fixo' : 'Bloco Temático'}`}
-                              className="pointer-events-auto min-w-0 flex-1 text-left focus-visible:outline-none group/blk"
-                            >
-                              <div className="flex items-start gap-1.5 min-w-0">
+                            {/* Mobile Row 2 (100% width title) / Desktop flush-left row */}
+                            <div className="flex items-start gap-1.5 min-w-0 w-full">
+                              <span className="hidden md:inline-flex items-center gap-1 shrink-0 self-start mt-1">
                                 {isFixed ? (
-                                  <Lock className="h-2.5 w-2.5 text-[var(--text-muted)] shrink-0 self-start mt-1" />
+                                  <Lock className="h-2.5 w-2.5 text-[var(--text-muted)]" />
                                 ) : (
-                                  <Layers className="h-2.5 w-2.5 text-[var(--text-muted)] shrink-0 self-start mt-1" />
+                                  <Layers className="h-2.5 w-2.5 text-[var(--text-muted)]" />
                                 )}
                                 <span
-                                  className={`text-[11px] font-semibold tracking-tight whitespace-normal break-words leading-snug min-w-0 flex-1 group-hover/blk:text-[var(--text-main)] transition-colors ${
-                                    isDoneToday
-                                      ? 'line-through text-[var(--text-muted)]'
-                                      : 'text-[var(--text-main)]'
-                                  }`}
-                                >
-                                  {block.title}
-                                </span>
-                                <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums shrink-0 self-start">
-                                  {block.startTime}–{block.endTime}
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: pillarMeta.hex }}
+                                  aria-hidden="true"
+                                />
+                              </span>
+                              <span className="block w-full md:w-auto text-xs md:text-[11px] font-semibold tracking-tight whitespace-normal break-words leading-snug min-w-0 flex-1 text-[var(--text-main)] group-hover/blk:text-[var(--accent)] transition-colors">
+                                {block.title}
+                              </span>
+                              <span className="hidden md:inline-block font-mono text-[10px] text-[var(--text-muted)] tabular-nums whitespace-nowrap shrink-0 self-start">
+                                {block.startTime}–{block.endTime}
+                              </span>
+                            </div>
+
+                            {!isCompact && !hasOverlappingForeground && (
+                              <div className="mt-1 md:mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--text-muted)]">
+                                <span>{isFixed ? 'Bloco Fixo' : 'Temático'}</span>
+                                <span aria-hidden="true">•</span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: pillarMeta.hex }}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{pillarMeta.shortLabel}</span>
                                 </span>
                               </div>
-                              {!isCompact && !hasOverlappingForeground && (
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--text-muted)]">
-                                  <span>{isFixed ? 'Bloco Fixo' : 'Temático'}</span>
-                                  <span aria-hidden="true">•</span>
-                                  <span className="inline-flex items-center gap-1">
-                                    <span
-                                      className="h-1.5 w-1.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: pillarMeta.hex }}
-                                      aria-hidden="true"
-                                    />
-                                    <span>{pillarMeta.shortLabel}</span>
-                                  </span>
-                                </div>
-                              )}
-                            </button>
-                          </div>
+                            )}
+                          </button>
                         </div>
                       );
                     }
@@ -1924,47 +1984,99 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                           }}
                         >
                           <div
-                            className={`flex items-start ${
+                            className={`flex flex-col gap-1.5 md:flex-row md:items-start md:gap-2 ${
                               isCompact ? 'px-2 py-1.5' : 'px-2.5 sm:px-3 py-2'
-                            } gap-2`}
+                            }`}
                           >
-                            {isEvent ? (
-                              <span
-                                title={recSummary ? `Evento · ↻ ${recSummary}` : 'Evento'}
-                                className="flex h-6 w-6 items-center justify-center rounded-md shrink-0 self-start mt-0.5"
-                                style={{
-                                  backgroundColor: hexToRgba(pillarMeta.hex, isDark ? 0.28 : 0.18),
-                                  color: isDark ? '#FFFFFF' : pillarMeta.hex,
-                                }}
-                              >
-                                <Calendar className="h-3.5 w-3.5" />
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleTaskCompleted(task.id, activeDateKey);
-                                }}
-                                aria-label={
-                                  isDone
-                                    ? `Desmarcar tarefa ${task.title}`
-                                    : `Concluir tarefa ${task.title}`
-                                }
-                                className="flex h-6 w-6 items-center justify-center rounded-full shrink-0 self-start mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                              >
-                                <span
-                                  className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border-2 transition-all duration-150 ${
-                                    isDone
-                                      ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                                      : 'border-[var(--text-muted)]/50 bg-transparent hover:border-[var(--accent)]'
-                                  }`}
-                                >
-                                  {isDone && <Check className="h-3 w-3 stroke-[3]" />}
-                                </span>
-                              </button>
-                            )}
+                            {/* Mobile Row 1: Checkbox/Event + Pillar Dot + Compact Time + Quick Actions (unwrapped on md+) */}
+                            <div className="flex items-center justify-between gap-1.5 w-full md:contents">
+                              <div className="flex items-center gap-1.5 min-w-0 md:contents">
+                                {isEvent ? (
+                                  <span
+                                    title={recSummary ? `Evento · ↻ ${recSummary}` : 'Evento'}
+                                    className="flex h-5 w-5 md:h-6 md:w-6 items-center justify-center rounded-md shrink-0 md:self-start md:mt-0.5 md:order-1"
+                                    style={{
+                                      backgroundColor: hexToRgba(
+                                        pillarMeta.hex,
+                                        isDark ? 0.28 : 0.18
+                                      ),
+                                      color: isDark ? '#FFFFFF' : pillarMeta.hex,
+                                    }}
+                                  >
+                                    <Calendar className="h-3 w-3 md:h-3.5 md:w-3.5" />
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleTaskCompleted(task.id, activeDateKey);
+                                    }}
+                                    aria-label={
+                                      isDone
+                                        ? `Desmarcar tarefa ${task.title}`
+                                        : `Concluir tarefa ${task.title}`
+                                    }
+                                    className="flex h-5 w-5 md:h-6 md:w-6 items-center justify-center rounded-full shrink-0 md:self-start md:mt-0.5 md:order-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                                  >
+                                    <span
+                                      className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border-2 transition-all duration-150 ${
+                                        isDone
+                                          ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                                          : 'border-[var(--text-muted)]/50 bg-transparent hover:border-[var(--accent)]'
+                                      }`}
+                                    >
+                                      {isDone && <Check className="h-3 w-3 stroke-[3]" />}
+                                    </span>
+                                  </button>
+                                )}
 
+                                <button
+                                  type="button"
+                                  onClick={() => openTaskInspector(task)}
+                                  className="md:hidden flex items-center gap-1.5 min-w-0 flex-1 text-left focus-visible:outline-none"
+                                >
+                                  {!isEvent && (
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: pillarMeta.hex }}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span className="font-mono text-[11px] font-medium text-[var(--text-muted)] tabular-nums whitespace-nowrap shrink-0">
+                                    {timeRangeLabel}
+                                  </span>
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0 md:order-3">
+                                {hasAnyConflict && (
+                                  <span
+                                    title={conflictSummary ?? 'Conflito de horário detectado'}
+                                    aria-label={conflictSummary ?? 'Conflito de horário detectado'}
+                                    className="md:hidden inline-flex items-center justify-center rounded p-1 text-[#B88900] dark:text-[#F9D354] bg-[#F9D354]/15 shrink-0"
+                                  >
+                                    <AlertTriangle className="h-3 w-3" />
+                                  </span>
+                                )}
+                                {!isEvent && !isDone && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openFocusMode(task.id);
+                                    }}
+                                    title="Iniciar Modo Foco (Pomodoro)"
+                                    aria-label={`Iniciar Modo Foco para ${task.title}`}
+                                    className="flex h-6 w-6 md:h-7 md:w-7 items-center justify-center rounded-lg bg-[var(--accent-tint)] border border-[var(--accent)]/35 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors shrink-0 md:self-start"
+                                  >
+                                    <Play className="h-2.5 w-2.5 md:h-3 md:w-3 fill-current" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Mobile Row 2 (100% width title + metadata) / Desktop middle column */}
                             <button
                               type="button"
                               onClick={() => openTaskInspector(task)}
@@ -1975,18 +2087,18 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                     ? `${task.title} · ↻ ${recSummary}`
                                     : task.title
                               }
-                              className="min-w-0 flex-1 text-left focus-visible:outline-none"
+                              className="w-full md:w-auto min-w-0 md:flex-1 md:order-2 text-left focus-visible:outline-none"
                             >
                               <div className="flex items-start gap-1.5 min-w-0">
                                 {!isEvent && (
                                   <span
-                                    className="h-1.5 w-1.5 rounded-full shrink-0 self-start mt-1.5"
+                                    className="hidden md:inline-block h-1.5 w-1.5 rounded-full shrink-0 self-start mt-1.5"
                                     style={{ backgroundColor: pillarMeta.hex }}
                                     aria-hidden="true"
                                   />
                                 )}
                                 <span
-                                  className={`text-xs sm:text-[13px] font-semibold whitespace-normal break-words leading-snug min-w-0 flex-1 ${
+                                  className={`block w-full md:w-auto text-xs sm:text-[13px] font-semibold whitespace-normal break-words leading-snug min-w-0 flex-1 ${
                                     isDone
                                       ? 'line-through text-[var(--text-muted)]'
                                       : 'text-[var(--text-main)]'
@@ -1998,7 +2110,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                   <span
                                     title={conflictSummary ?? 'Conflito de horário detectado'}
                                     aria-label={conflictSummary ?? 'Conflito de horário detectado'}
-                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold text-[#B88900] dark:text-[#F9D354] bg-[#F9D354]/15 shrink-0 self-start"
+                                    className="hidden md:inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold text-[#B88900] dark:text-[#F9D354] bg-[#F9D354]/15 shrink-0 self-start"
                                   >
                                     <AlertTriangle className="h-3 w-3" />
                                     {!isCompact && totalCols <= 2 && <span>Conflito</span>}
@@ -2007,11 +2119,13 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                               </div>
 
                               <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
-                                <span className="font-mono tabular-nums font-medium">
+                                <span className="hidden md:inline font-mono tabular-nums font-medium whitespace-nowrap">
                                   {timeRangeLabel}
                                 </span>
-                                <span aria-hidden="true">•</span>
-                                <span className="font-mono tabular-nums">
+                                <span className="hidden md:inline" aria-hidden="true">
+                                  •
+                                </span>
+                                <span className="font-mono tabular-nums whitespace-nowrap">
                                   {formatDuration(event.durationMin)}
                                 </span>
                                 {!isCompact && (
@@ -2048,21 +2162,6 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
                                 )}
                               </div>
                             </button>
-
-                            {!isEvent && !isDone && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openFocusMode(task.id);
-                                }}
-                                title="Iniciar Modo Foco (Pomodoro)"
-                                aria-label={`Iniciar Modo Foco para ${task.title}`}
-                                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--accent-tint)] border border-[var(--accent)]/35 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors shrink-0 self-start"
-                              >
-                                <Play className="h-3 w-3 fill-current" />
-                              </button>
-                            )}
                           </div>
                         </div>
                       );
@@ -2103,7 +2202,7 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               <button
                 type="button"
                 onClick={() => handleUnscheduleTask(inspectingTask)}
-                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-transparent px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:border-destructive/50 hover:text-destructive transition-colors shrink-0"
+                className="mr-auto inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/12 transition-colors shrink-0 cursor-pointer"
               >
                 <Unlink className="h-3.5 w-3.5" />
                 <span>Remover horário</span>
@@ -2111,14 +2210,14 @@ export const TodayTimeline24h: React.FC<TodayTimeline24hProps> = ({
               <button
                 type="button"
                 onClick={() => setInspectingTaskId(null)}
-                className="rounded-xl border border-[var(--card-border)] bg-transparent px-3.5 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+                className="inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 form="timeline-reschedule-form"
-                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white shadow-sm hover:opacity-90 transition-all shrink-0"
+                className="inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] transition-all shrink-0 cursor-pointer"
               >
                 Salvar
               </button>

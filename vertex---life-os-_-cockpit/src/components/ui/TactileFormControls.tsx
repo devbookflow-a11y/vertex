@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link2, ExternalLink, Trash2, X, Copy } from 'lucide-react';
+import { Link2, ExternalLink, Trash2, X, Copy, Check, ChevronDown } from 'lucide-react';
 import {
   ALL_DAYS_OF_WEEK,
   DAYS_OF_WEEK,
@@ -10,6 +10,38 @@ import {
   getResolvedPillarList,
 } from '../../types/planner';
 import { usePlanner } from '../../context/PlannerContext';
+
+/**
+ * Shared input surface tokens for Obsidian Dark & Warm Cream.
+ * Keeps border contrast, padding, 42px min-height, and focus ring consistent across every modal.
+ */
+export const MODAL_FIELD_CLASS =
+  'w-full min-h-[44px] sm:min-h-[42px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3.5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground/70 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed';
+
+export const MODAL_PRIMARY_BTN_CLASS =
+  'inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition-all whitespace-nowrap cursor-pointer';
+
+export const MODAL_SECONDARY_BTN_CLASS =
+  'inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer';
+
+/**
+ * Focuses an input on mount/open ONLY on desktop pointers so mobile iOS doesn't jump with virtual keyboard.
+ */
+export function useDesktopAutoFocus<T extends HTMLElement>(
+  ref: React.RefObject<T | null>,
+  active: boolean
+): void {
+  useEffect(() => {
+    if (!active) return;
+    if (typeof window === 'undefined') return;
+    const isDesktop = window.matchMedia('(pointer: fine) and (min-width: 768px)').matches;
+    if (!isDesktop) return;
+    const id = window.setTimeout(() => {
+      ref.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [ref, active]);
+}
 
 export const FieldLabel: React.FC<{
   htmlFor?: string;
@@ -41,8 +73,150 @@ export const TactileInput: React.FC<TactileInputProps> = ({
   <input
     ref={inputRef}
     {...props}
-    className={`w-full rounded-xl border border-input bg-secondary px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:border-primary/60 ${className}`}
+    className={`${MODAL_FIELD_CLASS} ${className}`}
   />
+);
+
+interface TactileTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
+}
+
+export const TactileTextarea: React.FC<TactileTextareaProps> = ({
+  className = '',
+  textareaRef,
+  ...props
+}) => (
+  <textarea
+    ref={textareaRef}
+    {...props}
+    className={`w-full rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3.5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-foreground/70 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:border-[var(--accent)] disabled:opacity-50 resize-y ${className}`}
+  />
+);
+
+interface TactileSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  selectRef?: React.RefObject<HTMLSelectElement | null>;
+}
+
+export const TactileSelect: React.FC<TactileSelectProps> = ({
+  className = '',
+  selectRef,
+  children,
+  ...props
+}) => (
+  <div className="relative">
+    <select
+      ref={selectRef}
+      {...props}
+      className={`${MODAL_FIELD_CLASS} appearance-none pr-9 cursor-pointer ${className}`}
+    >
+      {children}
+    </select>
+    <ChevronDown
+      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+      aria-hidden="true"
+    />
+  </div>
+);
+
+interface TactileSwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  description?: string;
+  id?: string;
+  disabled?: boolean;
+}
+
+export const TactileSwitch: React.FC<TactileSwitchProps> = ({
+  checked,
+  onChange,
+  label,
+  description,
+  id,
+  disabled = false,
+}) => (
+  <div className="flex items-center justify-between gap-3 min-h-[40px]">
+    <label
+      htmlFor={id}
+      onClick={() => !disabled && onChange(!checked)}
+      className={`min-w-0 flex-1 select-none ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+    >
+      <span className="block text-xs font-medium text-foreground leading-snug">
+        {label}
+      </span>
+      {description && (
+        <span className="block text-[11px] text-muted-foreground mt-0.5 leading-snug">
+          {description}
+        </span>
+      )}
+    </label>
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => !disabled && onChange(!checked)}
+      className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+      style={{
+        backgroundColor: checked ? 'var(--accent)' : 'var(--bg-surface)',
+        borderColor: checked ? 'var(--accent)' : 'var(--card-hover)',
+      }}
+    >
+      <span
+        className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+          checked ? 'translate-x-5.5' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  </div>
+);
+
+interface TactileCheckboxProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export const TactileCheckbox: React.FC<TactileCheckboxProps> = ({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled = false,
+}) => (
+  <button
+    type="button"
+    role="checkbox"
+    aria-checked={checked}
+    disabled={disabled}
+    onClick={() => !disabled && onChange(!checked)}
+    className={`w-full flex items-center gap-3 rounded-xl border px-3.5 py-2.5 min-h-[42px] text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+      checked
+        ? 'border-[var(--accent)]/45 bg-[var(--accent-tint)]/60 text-foreground'
+        : 'border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] text-foreground hover:border-[var(--card-hover)]'
+    }`}
+  >
+    <span
+      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+        checked
+          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+          : 'border-[var(--card-hover)] bg-card text-transparent'
+      }`}
+    >
+      <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-xs font-medium leading-snug">{label}</span>
+      {description && (
+        <span className="block text-[11px] text-muted-foreground mt-0.5 leading-snug">
+          {description}
+        </span>
+      )}
+    </span>
+  </button>
 );
 
 interface PillarSelectorProps {
@@ -60,18 +234,18 @@ export const PillarSelector: React.FC<PillarSelectorProps> = ({
   const pillars = getResolvedPillarList(state.settings.customPillars);
 
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-2">
       {allowNone && (
         <button
           type="button"
           onClick={() => onChange(null)}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium border transition-all duration-150 min-h-[36px] ${
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium border transition-all duration-150 min-h-[40px] cursor-pointer ${
             value === null
               ? 'bg-foreground text-background border-foreground shadow-xs'
-              : 'bg-secondary text-muted-foreground border-input hover:bg-accent hover:text-foreground'
+              : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:border-[var(--card-hover)] hover:text-foreground'
           }`}
         >
-          Sem categoria
+          Sem pilar
         </button>
       )}
       {pillars.map((p) => {
@@ -81,14 +255,14 @@ export const PillarSelector: React.FC<PillarSelectorProps> = ({
             key={p.id}
             type="button"
             onClick={() => onChange(p.id)}
-            className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium border transition-all duration-150 min-h-[36px] ${
+            className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all duration-150 min-h-[40px] cursor-pointer ${
               selected
-                ? 'bg-[var(--primary-soft)] text-foreground border-primary/50 shadow-xs'
-                : 'bg-secondary text-muted-foreground border-input hover:bg-accent hover:text-foreground'
+                ? 'bg-[var(--primary-soft)] text-foreground border-[var(--accent)]/60 shadow-xs'
+                : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:border-[var(--card-hover)] hover:text-foreground'
             }`}
           >
             <span
-              className={`h-2 w-2 rounded-full shrink-0 transition-transform duration-150 ${
+              className={`h-2.5 w-2.5 rounded-full shrink-0 transition-transform duration-150 ${
                 selected ? 'scale-110' : 'opacity-85'
               }`}
               style={{ backgroundColor: p.hex }}
@@ -116,7 +290,7 @@ export const DurationSelector: React.FC<{
 }> = ({ value, onChange }) => {
   const normalized = value >= 90 ? 120 : value;
   return (
-    <div className="grid grid-cols-5 gap-1 rounded-xl bg-secondary p-1 border border-input">
+    <div className="grid grid-cols-5 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
       {TACTILE_DURATIONS.map((opt) => {
         const active = normalized === opt.value;
         return (
@@ -124,10 +298,10 @@ export const DurationSelector: React.FC<{
             key={opt.value}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`rounded-lg py-1.5 text-xs font-medium tabular-nums transition-all duration-150 min-h-[34px] ${
+            className={`rounded-lg py-1.5 text-xs font-medium tabular-nums transition-all duration-150 min-h-[36px] cursor-pointer ${
               active
-                ? 'bg-card text-foreground border border-border shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
             }`}
           >
             {opt.label}
@@ -146,10 +320,10 @@ export const DaySelector: React.FC<{
     <button
       type="button"
       onClick={() => onChange(null)}
-      className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-all duration-150 min-h-[36px] ${
+      className={`rounded-xl px-3 py-1.5 text-xs font-medium border transition-all duration-150 min-h-[38px] cursor-pointer ${
         value === null
           ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-          : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
+          : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:border-[var(--card-hover)] hover:text-foreground'
       }`}
     >
       Na semana
@@ -161,10 +335,10 @@ export const DaySelector: React.FC<{
           key={d.id}
           type="button"
           onClick={() => onChange(d.id)}
-          className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-all duration-150 min-h-[36px] ${
+          className={`rounded-xl px-2.5 py-1.5 text-xs font-medium border transition-all duration-150 min-h-[38px] cursor-pointer ${
             active
               ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-              : 'bg-background text-muted-foreground border-border hover:bg-accent hover:text-foreground'
+              : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:border-[var(--card-hover)] hover:text-foreground'
           }`}
         >
           {d.short}
@@ -215,10 +389,10 @@ export const TimeBlockDaysSelector: React.FC<{
               aria-label={d.full}
               aria-pressed={active}
               title={d.full}
-              className={`flex h-9 items-center justify-center rounded-lg border text-xs font-semibold transition-all duration-150 ${
+              className={`flex h-10 items-center justify-center rounded-xl border text-xs font-semibold transition-all duration-150 cursor-pointer ${
                 active
                   ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                  : 'bg-secondary text-muted-foreground border-input hover:bg-accent hover:text-foreground'
+                  : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:border-[var(--card-hover)] hover:text-foreground'
               }`}
             >
               {d.letter}
@@ -235,10 +409,10 @@ export const TimeBlockDaysSelector: React.FC<{
               key={preset.id}
               type="button"
               onClick={() => onChange([...preset.days])}
-              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                 active
-                  ? 'border-primary/45 bg-[var(--primary-soft)] text-primary font-semibold'
-                  : 'border-border bg-secondary/60 text-muted-foreground hover:bg-accent hover:text-foreground'
+                  ? 'border-[var(--accent)]/45 bg-[var(--primary-soft)] text-primary font-semibold'
+                  : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-muted-foreground hover:border-[var(--card-hover)] hover:text-foreground'
               }`}
             >
               {preset.label}
@@ -259,7 +433,7 @@ export const ImpactEffortSelector: React.FC<{
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
     <div>
       <FieldLabel>Impacto</FieldLabel>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
         {([
           { id: 'high', label: 'Alto' },
           { id: 'medium', label: 'Médio' },
@@ -269,10 +443,10 @@ export const ImpactEffortSelector: React.FC<{
             key={item.id}
             type="button"
             onClick={() => onImpactChange(item.id)}
-            className={`rounded-md py-1.5 text-xs font-medium transition-all duration-150 ${
+            className={`rounded-lg py-1.5 min-h-[34px] text-xs font-medium transition-all duration-150 cursor-pointer ${
               impact === item.id
-                ? 'bg-background text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
             }`}
           >
             {item.label}
@@ -283,7 +457,7 @@ export const ImpactEffortSelector: React.FC<{
 
     <div>
       <FieldLabel>Esforço</FieldLabel>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
         {([
           { id: 'low', label: 'Baixo' },
           { id: 'medium', label: 'Médio' },
@@ -293,10 +467,10 @@ export const ImpactEffortSelector: React.FC<{
             key={item.id}
             type="button"
             onClick={() => onEffortChange(item.id)}
-            className={`rounded-md py-1.5 text-xs font-medium transition-all duration-150 ${
+            className={`rounded-lg py-1.5 min-h-[34px] text-xs font-medium transition-all duration-150 cursor-pointer ${
               effort === item.id
-                ? 'bg-background text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                : 'text-muted-foreground hover:text-foreground border border-transparent'
             }`}
           >
             {item.label}
@@ -328,7 +502,7 @@ export const DeepLinkInput: React.FC<{
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 rounded-lg border border-input bg-background px-3 transition-all duration-150 focus-within:ring-2 focus-within:ring-ring/50 focus-within:border-primary/60">
+      <div className="flex items-center gap-2 min-h-[42px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3.5 transition-all duration-150 focus-within:ring-2 focus-within:ring-[var(--accent)]/25 focus-within:border-[var(--accent)]">
         <Link2 className="h-4 w-4 text-muted-foreground shrink-0" />
         <input
           type="text"
@@ -336,14 +510,14 @@ export const DeepLinkInput: React.FC<{
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full bg-transparent py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+          className="w-full bg-transparent py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
         />
         {value.trim().length > 0 && (
           <button
             type="button"
             onClick={() => onChange('')}
             aria-label="Limpar link"
-            className="p-1 text-muted-foreground hover:text-foreground shrink-0"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -351,7 +525,7 @@ export const DeepLinkInput: React.FC<{
       </div>
 
       {domain && safeUrl && (
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--primary-soft)] border border-primary/20 px-3 py-1.5 text-xs">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--primary-soft)] border border-[var(--accent)]/25 px-3 py-2 text-xs">
           <span className="text-primary font-medium truncate">
             Atalho externo: <strong>{domain}</strong>
           </span>
@@ -392,10 +566,10 @@ export const TwoStepDeleteButton: React.FC<{
           onConfirmDelete();
         }
       }}
-      className={`inline-flex items-center justify-center gap-1.5 h-10 rounded-lg border px-3.5 text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border px-3.5 text-xs font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
         armed
           ? 'bg-destructive text-destructive-foreground border-destructive shadow-xs'
-          : 'border-destructive/30 text-destructive hover:bg-destructive/10'
+          : 'border-destructive/25 bg-destructive/5 text-destructive hover:bg-destructive/12'
       }`}
     >
       <Trash2 className="h-3.5 w-3.5" />
@@ -411,7 +585,7 @@ export const DuplicateActionButton: React.FC<{
     type="button"
     onClick={onClick}
     title="Duplicar item"
-    className="inline-flex items-center justify-center gap-1.5 h-10 rounded-lg border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-accent/60 transition-colors whitespace-nowrap shrink-0"
+    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-foreground hover:border-[var(--card-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
   >
     <Copy className="h-3.5 w-3.5 text-muted-foreground" />
     <span className="hidden sm:inline">Duplicar</span>

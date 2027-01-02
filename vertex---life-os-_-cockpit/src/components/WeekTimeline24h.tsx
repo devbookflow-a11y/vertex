@@ -12,6 +12,7 @@ import {
   LayoutList,
   Layers,
   Lock,
+  PauseCircle,
   Plane,
   Play,
   Plus,
@@ -25,6 +26,7 @@ import {
   Holiday,
   Task,
   TimeBlock,
+  VacationPeriod,
   WeekStartDay,
   addDaysToDateKey,
   blendHexOnSolid,
@@ -37,6 +39,7 @@ import {
   getTaskOccurrencesOnDate,
   getTodayDateKey,
   getWeekDateKeys,
+  isDateInPause,
   isHomeMaintenanceCompleted,
   isTaskCompletedOnDate,
   isTaskTop3ForDate,
@@ -144,6 +147,7 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
     updateTask,
     openFocusMode,
     setHolidaysManagerOpen,
+    openVacationModal,
     navigateTo,
     showToast,
   } = usePlanner();
@@ -219,6 +223,8 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
       string,
       {
         holidays: Holiday[];
+        vacationPause: VacationPeriod | null;
+        fixedBlocksPaused: boolean;
         allDayChips: AllDayChip[];
         layered: LayeredTimelineLayout;
         periodItems: Record<PeriodId, PeriodGridEntry[]>;
@@ -229,7 +235,15 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
     >();
 
     for (const day of weekDays) {
-      const occurrences = getTaskOccurrencesOnDate(state.tasks, day.dateKey);
+      const vacationPause = isDateInPause(day.dateKey, state.vacation_periods);
+      const fixedBlocksPaused = Boolean(
+        isDateInPause(day.dateKey, state.vacation_periods, 'pauseFixedBlocks')
+      );
+      const occurrences = getTaskOccurrencesOnDate(
+        state.tasks,
+        day.dateKey,
+        state.vacation_periods
+      );
       const mergedOccurrences = day.isToday
         ? (() => {
             const seen = new Set(occurrences.map((o) => o.task.id));
@@ -392,7 +406,9 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
               : showBlocksAllWeek
                 ? state.timeBlocks.filter((b) => b.type === 'fixed')
                 : []
-            ).filter((b) => isTimeBlockActiveOnDate(b, day.dateKey, state.holidays))
+            ).filter((b) =>
+              isTimeBlockActiveOnDate(b, day.dateKey, state.holidays, state.vacation_periods)
+            )
           : [];
 
       for (const block of blocksToShow) {
@@ -425,6 +441,8 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
 
       map.set(day.dateKey, {
         holidays: dayHolidays,
+        vacationPause,
+        fixedBlocksPaused,
         allDayChips,
         layered: computeLayeredTimelineLayout(events),
         periodItems,
@@ -440,6 +458,7 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
     itemFilter,
     todayKey,
     state.tasks,
+    state.vacation_periods,
     state.yearMilestones,
     state.goals,
     state.people,
@@ -479,12 +498,16 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
     let scheduled = 0;
     let unscheduled = 0;
     let conflicts = 0;
+    let pausedFixedDays = 0;
+    let firstPause: VacationPeriod | null = null;
     dayDataMap.forEach((v) => {
       scheduled += v.scheduledCount;
       unscheduled += v.unscheduledCount;
       conflicts += v.layered.conflictCount;
+      if (v.fixedBlocksPaused) pausedFixedDays += 1;
+      if (!firstPause && v.vacationPause) firstPause = v.vacationPause;
     });
-    return { scheduled, unscheduled, conflicts };
+    return { scheduled, unscheduled, conflicts, pausedFixedDays, firstPause };
   }, [dayDataMap]);
 
   // Drag & Drop handlers
@@ -577,24 +600,24 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
         onTouchStart={handleMobileTouchStart}
         onTouchEnd={handleMobileTouchEnd}
       >
-        <div className="bento rounded-2xl p-3 space-y-2.5">
+        <div className="bento rounded-2xl p-3.5 sm:p-4 space-y-2.5 w-full max-w-full overflow-hidden">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => onSelectDate(addDaysToDateKey(selectedDate, -1))}
               aria-label="Dia anterior"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)]"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
+            <span className="min-w-0 flex-1 text-center text-xs font-medium text-[var(--text-muted)] leading-snug break-words">
               Deslize ou toque para trocar o dia
             </span>
             <button
               type="button"
               onClick={() => onSelectDate(addDaysToDateKey(selectedDate, 1))}
               aria-label="Próximo dia"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)]"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -692,6 +715,19 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                 </span>
               </>
             )}
+            {weekSummary.pausedFixedDays > 0 && weekSummary.firstPause && (
+              <>
+                <span aria-hidden="true">•</span>
+                <button
+                  type="button"
+                  onClick={() => openVacationModal(weekSummary.firstPause)}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+                >
+                  <PauseCircle className="h-3 w-3 shrink-0" />
+                  <span>Blocos fixos pausados</span>
+                </button>
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -775,8 +811,14 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
             MODE A: FUSION V3 BENTO WEEKLY GRID (DEFAULT)
             ============================================================ */}
         {subMode === 'bentoGrid' ? (
-          <div className="p-4 space-y-3 overflow-x-auto">
-            <div className={isShowingFullWeek ? 'min-w-[740px] space-y-3' : 'min-w-[580px] space-y-3'}>
+          <div className="p-3 sm:p-4 space-y-3 overflow-x-auto touch-scroll-x">
+            <div
+              className={
+                isShowingFullWeek
+                  ? 'min-w-[1140px] lg:min-w-[740px] space-y-3'
+                  : 'min-w-[840px] lg:min-w-[580px] space-y-3'
+              }
+            >
               {/* Column Headers: SEG .. SEX (+ SÁB / DOM) */}
               <div
                 className="grid gap-2.5 items-stretch"
@@ -790,19 +832,22 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                 {visibleBentoDays.map((day) => {
                   const info = dayDataMap.get(day.dateKey);
                   const holidays = info?.holidays ?? [];
+                  const dayPause = info?.vacationPause ?? null;
                   const isSelected = day.dateKey === selectedDate;
                   return (
                     <button
                       key={`hdr_${day.dateKey}`}
                       type="button"
                       onClick={() => onOpenDay24h(day.dateKey)}
-                      title={`Abrir Timeline 24h de ${day.full}, ${day.dayNumber} ${day.monthShort}`}
+                      title={`Abrir Timeline 24h de ${day.full}, ${day.dayNumber} ${day.monthShort}${dayPause ? ` · Pausa: ${dayPause.title}` : ''}`}
                       className={`group rounded-xl border p-2.5 text-left transition-all duration-150 flex flex-col gap-1 ${
                         day.isToday
                           ? 'border-[var(--accent)]/50 bg-[var(--accent-tint)]'
                           : isSelected
                             ? 'border-[var(--card-hover)] bg-[var(--bg-surface)]'
-                            : 'border-[var(--card-border)] bg-[var(--bg-surface)]/50 hover:border-[var(--card-hover)]'
+                            : dayPause
+                              ? 'border-[var(--card-border)] bg-[var(--bg-surface)]/85 hover:border-[var(--card-hover)]'
+                              : 'border-[var(--card-border)] bg-[var(--bg-surface)]/50 hover:border-[var(--card-hover)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
@@ -823,6 +868,18 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                           {day.dayNumber}
                         </span>
                       </div>
+
+                      {dayPause && (
+                        <div
+                          title={`Modo Pausa: ${dayPause.title}`}
+                          className="flex items-center gap-1 text-[10px] font-medium text-[var(--text-muted)] min-w-0"
+                        >
+                          <PauseCircle className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate min-w-0 flex-1">
+                            {info?.fixedBlocksPaused ? 'Pausa · Blocos off' : dayPause.title}
+                          </span>
+                        </div>
+                      )}
 
                       {holidays.length > 0 && (
                         <div className="flex items-start gap-1 text-[10px] font-medium text-[var(--coral)]">
@@ -995,24 +1052,49 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                               if (entry.kind === 'block' && entry.block) {
                                 const block = entry.block;
                                 const isFixed = block.type === 'fixed';
+                                const pillarMeta = getResolvedPillarMeta(
+                                  block.pillar,
+                                  state.settings.customPillars
+                                );
                                 return (
                                   <button
                                     key={entry.id}
                                     type="button"
                                     onClick={() => onEditTimeBlock(block)}
-                                    className="w-full rounded-lg border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-2 text-left hover:border-[var(--accent)]/55 transition-colors"
+                                    className="w-full rounded-lg border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-2 text-left hover:border-[var(--accent)]/55 transition-colors flex flex-col gap-1"
                                   >
-                                    <div className="flex items-start gap-1.5">
+                                    {/* Mobile Row 1: Icon + Pillar Dot + Compact Time */}
+                                    <div className="flex md:hidden items-center gap-1.5 min-w-0">
                                       {isFixed ? (
-                                        <Lock className="h-3 w-3 text-[var(--accent)] shrink-0 self-start mt-0.5" />
+                                        <Lock className="h-3 w-3 text-[var(--accent)] shrink-0" />
                                       ) : (
-                                        <Layers className="h-3 w-3 text-[var(--accent)] shrink-0 self-start mt-0.5" />
+                                        <Layers className="h-3 w-3 text-[var(--accent)] shrink-0" />
                                       )}
-                                      <span className="text-[11px] font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug min-w-0 flex-1">
+                                      <span
+                                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                                        style={{ backgroundColor: pillarMeta.hex }}
+                                        aria-hidden="true"
+                                      />
+                                      <span className="text-[11px] font-mono font-medium tabular-nums text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                                        {entry.timeLabel}
+                                      </span>
+                                    </div>
+
+                                    {/* Mobile Row 2 (100% width title) / Desktop inline layout */}
+                                    <div className="flex items-start gap-1.5 min-w-0 w-full">
+                                      <span className="hidden md:inline-flex shrink-0 self-start mt-0.5">
+                                        {isFixed ? (
+                                          <Lock className="h-3 w-3 text-[var(--accent)]" />
+                                        ) : (
+                                          <Layers className="h-3 w-3 text-[var(--accent)]" />
+                                        )}
+                                      </span>
+                                      <span className="block w-full md:w-auto text-xs md:text-[11px] font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug min-w-0 flex-1">
                                         {block.title}
                                       </span>
                                     </div>
-                                    <span className="mt-1 block text-[10px] font-mono tabular-nums text-[var(--text-muted)]">
+
+                                    <span className="hidden md:block text-[10px] font-mono tabular-nums text-[var(--text-muted)]">
                                       {entry.timeLabel}
                                     </span>
                                   </button>
@@ -1038,37 +1120,56 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                         : 'border-[var(--card-border)] bg-[var(--card)] hover:border-[var(--card-hover)]'
                                     }`}
                                   >
-                                    <div className="flex items-start gap-1.5">
-                                      {isEvent ? (
-                                        <Calendar className="h-3 w-3 text-[var(--accent)] shrink-0 self-start mt-0.5" />
-                                      ) : (
+                                    <div className="flex flex-col gap-1.5 md:flex-row md:items-start md:gap-1.5">
+                                      {/* Mobile Row 1: Checkbox/Event + Pillar Dot + Compact Time (unwrapped on md+) */}
+                                      <div className="flex items-center gap-1.5 min-w-0 md:contents">
+                                        {isEvent ? (
+                                          <Calendar className="h-3 w-3 text-[var(--accent)] shrink-0 md:self-start md:mt-0.5" />
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleTaskCompleted(task.id, day.dateKey)}
+                                            aria-label={`Alternar conclusão de ${task.title}`}
+                                            className="md:mt-0.5 shrink-0 md:self-start"
+                                          >
+                                            <span
+                                              className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
+                                                isDone
+                                                  ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                                                  : 'border-[var(--text-muted)]/60 hover:border-[var(--accent)]'
+                                              }`}
+                                            >
+                                              {isDone && (
+                                                <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                              )}
+                                            </span>
+                                          </button>
+                                        )}
+
                                         <button
                                           type="button"
-                                          onClick={() => toggleTaskCompleted(task.id, day.dateKey)}
-                                          aria-label={`Alternar conclusão de ${task.title}`}
-                                          className="mt-0.5 shrink-0 self-start"
+                                          onClick={() => onEditTaskFull(task)}
+                                          className="md:hidden flex items-center gap-1.5 min-w-0 flex-1 text-left focus-visible:outline-none"
                                         >
                                           <span
-                                            className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
-                                              isDone
-                                                ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                                                : 'border-[var(--text-muted)]/60 hover:border-[var(--accent)]'
-                                            }`}
-                                          >
-                                            {isDone && (
-                                              <Check className="h-2.5 w-2.5 stroke-[3]" />
-                                            )}
+                                            className="h-1.5 w-1.5 rounded-full shrink-0"
+                                            style={{ backgroundColor: pillarMeta.hex }}
+                                            aria-hidden="true"
+                                          />
+                                          <span className="font-mono text-[11px] font-medium tabular-nums text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                                            {entry.timeLabel}
                                           </span>
                                         </button>
-                                      )}
+                                      </div>
 
+                                      {/* Mobile Row 2 (100% width title) / Desktop inline column */}
                                       <button
                                         type="button"
                                         onClick={() => onEditTaskFull(task)}
-                                        className="text-left min-w-0 flex-1 focus-visible:outline-none"
+                                        className="w-full md:w-auto text-left min-w-0 md:flex-1 focus-visible:outline-none"
                                       >
                                         <p
-                                          className={`text-[11.5px] font-medium whitespace-normal break-words leading-snug ${
+                                          className={`w-full text-xs md:text-[11.5px] font-medium whitespace-normal break-words leading-snug ${
                                             isDone
                                               ? 'line-through text-[var(--text-muted)]'
                                               : 'text-[var(--text-main)]'
@@ -1076,13 +1177,13 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                         >
                                           {task.title}
                                         </p>
-                                        <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-[var(--text-muted)]">
+                                        <div className="hidden md:flex mt-1 flex-wrap items-center gap-1 text-[10px] text-[var(--text-muted)]">
                                           <span
                                             className="h-1.5 w-1.5 rounded-full shrink-0"
                                             style={{ backgroundColor: pillarMeta.hex }}
                                             aria-hidden="true"
                                           />
-                                          <span className="font-mono tabular-nums">
+                                          <span className="font-mono tabular-nums whitespace-nowrap">
                                             {entry.timeLabel}
                                           </span>
                                         </div>
@@ -1119,7 +1220,8 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
           /* ============================================================
              MODE B: CLASSIC 7×24H VERTICAL TIME RULER
              ============================================================ */
-          <>
+          <div className="w-full overflow-x-auto touch-scroll-x">
+            <div className="min-w-[1120px] lg:min-w-[780px]">
             {/* Sticky 7-Column Weekday Headers */}
             <div className="flex border-b border-[var(--card-border)] bg-[var(--card)] shrink-0">
               <div className="w-14 shrink-0 border-r border-[var(--card-border)] flex items-center justify-center">
@@ -1477,20 +1579,40 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                     type="button"
                                     onClick={() => onEditTimeBlock(block)}
                                     title={`${block.title} (${block.startTime} – ${block.endTime})`}
-                                    className="pointer-events-auto max-w-full text-left focus-visible:outline-none"
+                                    className="pointer-events-auto w-full text-left focus-visible:outline-none flex flex-col gap-0.5"
                                   >
-                                    <div className="flex items-start gap-1 min-w-0">
+                                    {/* Mobile Row 1: Icon + Pillar Dot + Compact Time */}
+                                    <div className="flex md:hidden items-center gap-1 min-w-0">
                                       {isFixed ? (
-                                        <Lock className="h-2.5 w-2.5 text-[var(--accent)] shrink-0 self-start mt-0.5" />
+                                        <Lock className="h-2.5 w-2.5 text-[var(--accent)] shrink-0" />
                                       ) : (
-                                        <Layers className="h-2.5 w-2.5 text-[var(--accent)] shrink-0 self-start mt-0.5" />
+                                        <Layers className="h-2.5 w-2.5 text-[var(--accent)] shrink-0" />
                                       )}
-                                      <span className="text-[10px] font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug min-w-0 flex-1">
+                                      <span
+                                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                                        style={{ backgroundColor: pillarMeta.hex }}
+                                        aria-hidden="true"
+                                      />
+                                      <span className="text-[10px] font-mono font-medium text-[var(--text-muted)] tabular-nums whitespace-nowrap shrink-0">
+                                        {block.startTime}–{block.endTime}
+                                      </span>
+                                    </div>
+
+                                    {/* Mobile Row 2 (100% width title) / Desktop inline layout */}
+                                    <div className="flex items-start gap-1 min-w-0 w-full">
+                                      <span className="hidden md:inline-flex shrink-0 self-start mt-0.5">
+                                        {isFixed ? (
+                                          <Lock className="h-2.5 w-2.5 text-[var(--accent)]" />
+                                        ) : (
+                                          <Layers className="h-2.5 w-2.5 text-[var(--accent)]" />
+                                        )}
+                                      </span>
+                                      <span className="block w-full md:w-auto text-[11px] md:text-[10px] font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug min-w-0 flex-1">
                                         {block.title}
                                       </span>
                                     </div>
                                     {!isTiny && !hasOverlappingForeground && (
-                                      <span className="block text-[9px] font-mono text-[var(--text-muted)] tabular-nums mt-0.5">
+                                      <span className="hidden md:block text-[9px] font-mono text-[var(--text-muted)] tabular-nums">
                                         {block.startTime}–{block.endTime}
                                       </span>
                                     )}
@@ -1610,31 +1732,52 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                     borderColor: cardBorderColor,
                                   }}
                                 >
-                                  <div className="flex items-start gap-1">
-                                    {!isEvent && (
+                                  <div className="flex flex-col gap-1 md:flex-row md:items-start md:gap-1">
+                                    {/* Mobile Row 1: Checkbox/Event + Pillar Dot + Compact Time (unwrapped on md+) */}
+                                    <div className="flex items-center gap-1 min-w-0 md:contents">
+                                      {!isEvent ? (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggleTaskCompleted(task.id, day.dateKey);
+                                          }}
+                                          aria-label={`Alternar conclusão de ${task.title}`}
+                                          className="md:mt-0.5 shrink-0 md:self-start"
+                                        >
+                                          <span
+                                            className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
+                                              isDone
+                                                ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                                                : 'border-[var(--text-muted)]/60 hover:border-[var(--accent)]'
+                                            }`}
+                                          >
+                                            {isDone && (
+                                              <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                            )}
+                                          </span>
+                                        </button>
+                                      ) : (
+                                        <Calendar className="md:hidden h-3 w-3 text-[var(--accent)] shrink-0" />
+                                      )}
+
                                       <button
                                         type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          toggleTaskCompleted(task.id, day.dateKey);
-                                        }}
-                                        aria-label={`Alternar conclusão de ${task.title}`}
-                                        className="mt-0.5 shrink-0 self-start"
+                                        onClick={() => onEditTaskFull(task)}
+                                        className="md:hidden flex items-center gap-1 min-w-0 flex-1 text-left focus-visible:outline-none"
                                       >
                                         <span
-                                          className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border transition-colors ${
-                                            isDone
-                                              ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                                              : 'border-[var(--text-muted)]/60 hover:border-[var(--accent)]'
-                                          }`}
-                                        >
-                                          {isDone && (
-                                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                                          )}
+                                          className="h-1.5 w-1.5 rounded-full shrink-0"
+                                          style={{ backgroundColor: pillarMeta.hex }}
+                                          aria-hidden="true"
+                                        />
+                                        <span className="text-[10.5px] font-mono font-medium tabular-nums text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                                          {task.startTime}
                                         </span>
                                       </button>
-                                    )}
+                                    </div>
 
+                                    {/* Mobile Row 2 (100% width title) / Desktop inline column */}
                                     <button
                                       type="button"
                                       onClick={() => onEditTaskFull(task)}
@@ -1643,10 +1786,10 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                           ? `${task.title} · ${conflictSummary}`
                                           : task.title
                                       }
-                                      className="text-left min-w-0 flex-1 focus-visible:outline-none"
+                                      className="w-full md:w-auto text-left min-w-0 md:flex-1 focus-visible:outline-none"
                                     >
                                       <p
-                                        className={`text-[10.5px] font-semibold whitespace-normal break-words leading-snug ${
+                                        className={`w-full text-[11px] md:text-[10.5px] font-semibold whitespace-normal break-words leading-snug ${
                                           isDone
                                             ? 'line-through text-[var(--text-muted)]'
                                             : 'text-[var(--text-main)]'
@@ -1654,7 +1797,7 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                       >
                                         {task.title}
                                       </p>
-                                      <span className="block text-[9.5px] font-mono tabular-nums text-[var(--text-muted)]">
+                                      <span className="hidden md:block text-[9.5px] font-mono tabular-nums text-[var(--text-muted)]">
                                         {task.startTime}
                                       </span>
                                     </button>
@@ -1668,7 +1811,7 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                                         }}
                                         title="Focar"
                                         aria-label={`Iniciar Modo Foco para ${task.title}`}
-                                        className="hidden group-hover/card:flex h-5 w-5 items-center justify-center rounded bg-[var(--accent)] text-white shrink-0 self-start"
+                                        className="hidden md:group-hover/card:flex h-5 w-5 items-center justify-center rounded bg-[var(--accent)] text-white shrink-0 self-start"
                                       >
                                         <Play className="h-2.5 w-2.5 fill-current" />
                                       </button>
@@ -1700,7 +1843,8 @@ export const WeekTimeline24h: React.FC<WeekTimeline24hProps> = ({
                 </div>
               </div>
             </div>
-          </>
+            </div>
+          </div>
         )}
       </section>
     </div>

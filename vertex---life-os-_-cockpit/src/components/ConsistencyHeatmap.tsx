@@ -5,6 +5,7 @@ import {
   formatDateKeyShortPT,
   getTaskCompletionDates,
   getTodayDateKey,
+  isDateInPause,
   parseDateKey,
   toDateKey,
 } from '../types/planner';
@@ -27,6 +28,7 @@ interface DayActivity {
   workouts: number;
   total: number;
   level: 0 | 1 | 2 | 3 | 4;
+  pausedTitle?: string;
 }
 
 const MONTH_SHORT_PT = [
@@ -74,8 +76,13 @@ function formatActivityBreakdown(day: DayActivity): string {
     parts.push(`${day.challenges} ${day.challenges === 1 ? 'desafio' : 'desafios'}`);
   if (day.workouts > 0) parts.push(`${day.workouts} ${day.workouts === 1 ? 'treino' : 'treinos'}`);
 
-  if (parts.length === 0) return 'Sem registros neste dia';
-  return parts.join(' • ');
+  if (parts.length === 0) {
+    if (day.pausedTitle) {
+      return `Modo Pausa (${day.pausedTitle}) • streak preservado`;
+    }
+    return 'Sem registros neste dia';
+  }
+  return day.pausedTitle ? `${parts.join(' • ')} • Pausa (${day.pausedTitle})` : parts.join(' • ');
 }
 
 export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
@@ -215,6 +222,10 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
           workouts: 0,
         };
         const total = inRange ? c.tasks + c.habits + c.challenges + c.workouts : 0;
+        const freezePause = inRange
+          ? isDateInPause(key, state.vacation_periods, 'freezeStreaks')
+          : null;
+        const anyPause = inRange ? (freezePause ?? isDateInPause(key, state.vacation_periods)) : null;
 
         if (inRange) {
           totalActions += total;
@@ -222,7 +233,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
             activeDays += 1;
             currentStreak += 1;
             if (currentStreak > bestStreak) bestStreak = currentStreak;
-          } else if (key <= todayKey) {
+          } else if (key <= todayKey && !freezePause) {
             currentStreak = 0;
           }
 
@@ -249,6 +260,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
           workouts: c.workouts,
           total,
           level: computeLevel(total),
+          pausedTitle: anyPause?.title,
         });
 
         cursor.setDate(cursor.getDate() + 1);
@@ -270,6 +282,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
     state.challenges,
     state.workoutPlan,
     state.workoutLogs,
+    state.vacation_periods,
     resolvedYear,
     compact,
     todayKey,
@@ -281,41 +294,41 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
     subtitle ?? 'Hábitos, tarefas concluídas, desafios e treinos consolidados por dia';
 
   return (
-    <section className="bento rounded-2xl p-5 space-y-4">
+    <section className="bento rounded-2xl p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
       {/* Header + Stats */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex items-start gap-2.5 w-full min-w-0 lg:flex-1">
           <span
             className="flex h-8 w-8 items-center justify-center rounded-xl shrink-0"
             style={{ backgroundColor: 'var(--accent-tint)', color: 'var(--accent)' }}
           >
             <CalendarDays className="h-4 w-4" />
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="w-full min-w-0 flex-1">
             <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
               {headingTitle}
             </h2>
-            <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words leading-snug mt-0.5">
+            <p className="text-[11px] sm:text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug mt-0.5">
               {headingSubtitle}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums shrink-0 self-start">
-          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] font-medium">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end text-[11px] font-mono tabular-nums lg:shrink-0">
+          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] font-medium shrink-0 whitespace-nowrap">
             <span className="font-semibold" style={{ color: 'var(--accent)' }}>
               {heatmapData.totalActions}
             </span>
             <span className="text-[var(--text-muted)] font-sans">registros</span>
           </span>
-          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] font-medium">
+          <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] font-medium shrink-0 whitespace-nowrap">
             <span className="font-semibold" style={{ color: 'var(--lime)' }}>
               {heatmapData.activeDays}
             </span>
             <span className="text-[var(--text-muted)] font-sans">dias ativos</span>
           </span>
           {heatmapData.bestStreak > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-amber-400">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-amber-600 dark:text-amber-400 shrink-0 whitespace-nowrap">
               <Flame className="h-3 w-3 shrink-0" />
               <span>{heatmapData.bestStreak}d pico</span>
             </span>
@@ -324,7 +337,7 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       </div>
 
       {/* Horizontal Scrollable Matrix */}
-      <div className="overflow-x-auto pb-1">
+      <div className="w-full overflow-x-auto touch-scroll-x pb-2">
         <div className="inline-flex flex-col gap-1.5 min-w-max">
           {/* Month Header Row */}
           <div className="flex items-center pl-7 text-[10px] font-medium text-[var(--text-muted)] relative h-4">
@@ -375,7 +388,9 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
                           day.isFuture
                             ? 'hatch-cell border border-[var(--card-border)] opacity-50'
                             : day.level === 0
-                              ? 'bg-[var(--bg-surface)] border border-[var(--card-border)]'
+                              ? day.pausedTitle
+                                ? 'bg-[var(--accent-tint)]/35 border border-dashed border-[var(--card-hover)]'
+                                : 'bg-[var(--bg-surface)] border border-[var(--card-border)]'
                               : ''
                         } ${
                           isSelected
@@ -395,11 +410,11 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
       </div>
 
       {/* Interactive Inspector Strip + Color Scale Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--card-border)] text-[11px]">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-3 border-t border-[var(--card-border)] text-[11px]">
+        <div className="w-full sm:w-auto min-w-0 sm:flex-1">
           {selectedDay ? (
             <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--text-main)] animate-fade-in">
-              <span className="font-semibold font-mono tabular-nums">
+              <span className="font-semibold font-mono tabular-nums whitespace-nowrap">
                 {formatDateKeyShortPT(selectedDay.dateKey)}
               </span>
               <span className="text-[var(--text-muted)]" aria-hidden="true">
@@ -413,22 +428,22 @@ export const ConsistencyHeatmap: React.FC<ConsistencyHeatmapProps> = ({
               </span>
             </div>
           ) : (
-            <span className="text-[var(--text-muted)] whitespace-normal break-words">
+            <span className="block text-[var(--text-muted)] whitespace-normal break-words leading-snug">
               Passe o mouse ou toque em qualquer dia para ver o detalhe de entregas
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] shrink-0">
+        <div className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] shrink-0 whitespace-nowrap">
           <span>Menos</span>
           <span
-            className="h-[11px] w-[11px] rounded-[3px] bg-[var(--bg-surface)] border border-[var(--card-border)]"
+            className="h-[11px] w-[11px] rounded-[3px] bg-[var(--bg-surface)] border border-[var(--card-border)] shrink-0"
             aria-hidden="true"
           />
           {([1, 2, 3, 4] as const).map((lvl) => (
             <span
               key={lvl}
-              className="h-[11px] w-[11px] rounded-[3px]"
+              className="h-[11px] w-[11px] rounded-[3px] shrink-0"
               style={getLevelStyle(lvl, false)}
               aria-hidden="true"
             />

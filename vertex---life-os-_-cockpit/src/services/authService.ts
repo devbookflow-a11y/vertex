@@ -2,6 +2,9 @@ import type { Session as SupabaseSession } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export const AUTH_SESSION_STORAGE_KEY = 'vertex_auth_session_v1';
+export const LAST_ACTIVE_AT_STORAGE_KEY = 'vertex_last_active_at';
+export const SESSION_INACTIVITY_LIMIT_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_EXPIRED_NOTICE = 'Sua sessão expirou após 7 dias de inatividade.';
 const LOCAL_ACCOUNTS_STORAGE_KEY = 'vertex_local_accounts_v1';
 
 export type AuthProviderMode = 'local' | 'email' | 'supabase';
@@ -162,6 +165,40 @@ export function saveLocalAuthSession(session: AuthSession): AuthSession {
   return session;
 }
 
+export function getLastActiveAt(): number | null {
+  try {
+    const raw = localStorage.getItem(LAST_ACTIVE_AT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function touchLastActiveAt(now: number = Date.now()): void {
+  try {
+    localStorage.setItem(LAST_ACTIVE_AT_STORAGE_KEY, String(now));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearLastActiveAt(): void {
+  try {
+    localStorage.removeItem(LAST_ACTIVE_AT_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+export function isSessionInactiveExpired(now: number = Date.now()): boolean {
+  const lastActive = getLastActiveAt();
+  if (lastActive === null) return false;
+  return now - lastActive > SESSION_INACTIVITY_LIMIT_MS;
+}
+
 export function clearLocalAuthSession(): void {
   try {
     localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
@@ -172,6 +209,7 @@ export function clearLocalAuthSession(): void {
 
 export async function signOutEverywhere(): Promise<void> {
   clearLocalAuthSession();
+  clearLastActiveAt();
   if (isSupabaseConfigured && supabase) {
     try {
       await supabase.auth.signOut();
@@ -187,6 +225,7 @@ export function enterLocalMode(): AuthSession {
     mode: 'local',
     signedInAt: new Date().toISOString(),
   };
+  touchLastActiveAt();
   return saveLocalAuthSession(session);
 }
 
@@ -215,6 +254,7 @@ export async function signInWithEmail(
 
       if (data.session) {
         clearLocalAuthSession();
+        touchLastActiveAt();
         return { ok: true, session: mapSupabaseSession(data.session) };
       }
 
@@ -256,6 +296,7 @@ export async function signInWithEmail(
     email,
     signedInAt: new Date().toISOString(),
   });
+  touchLastActiveAt();
   return { ok: true, session };
 }
 
@@ -287,6 +328,7 @@ export async function signUpWithEmail(
 
       if (data.session) {
         clearLocalAuthSession();
+        touchLastActiveAt();
         return { ok: true, session: mapSupabaseSession(data.session) };
       }
 
@@ -330,6 +372,7 @@ export async function signUpWithEmail(
     email,
     signedInAt: new Date().toISOString(),
   });
+  touchLastActiveAt();
   return { ok: true, session };
 }
 
@@ -404,12 +447,14 @@ export async function resetLocalAccountPassword(
     email,
     signedInAt: new Date().toISOString(),
   });
+  touchLastActiveAt();
   return { ok: true, session };
 }
 
 export async function initiateGoogleSignIn(): Promise<AuthActionResult> {
   if (isSupabaseConfigured && supabase) {
     try {
+      touchLastActiveAt();
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

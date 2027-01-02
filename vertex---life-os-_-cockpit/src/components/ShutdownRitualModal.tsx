@@ -73,7 +73,7 @@ export const ShutdownRitualModal: React.FC = () => {
           return false;
         }
         if (isTaskTop3ForDate(t, todayKey)) return true;
-        if (doesTaskOccurOnDate(t, todayKey)) return true;
+        if (doesTaskOccurOnDate(t, todayKey, state.vacation_periods)) return true;
         if (!t.dueDate && t.plannedDay === todayDow) return true;
         return false;
       })
@@ -81,7 +81,7 @@ export const ShutdownRitualModal: React.FC = () => {
         (a, b) =>
           Number(isTaskTop3ForDate(b, todayKey)) - Number(isTaskTop3ForDate(a, todayKey))
       );
-  }, [state.tasks, todayKey, todayDow]);
+  }, [state.tasks, state.vacation_periods, todayKey, todayDow]);
 
   // Step 2: Pre-defined Tomorrow Top 3 + candidates
   const isPickedForTomorrow = (task: (typeof state.tasks)[number]) =>
@@ -110,13 +110,19 @@ export const ShutdownRitualModal: React.FC = () => {
         const bPicked =
           isTaskTop3ForDate(b, tomorrowKey) || b.plannedTop3Date === tomorrowKey ? 3 : 0;
         if (aPicked !== bPicked) return bPicked - aPicked;
-        const aTomorrow = doesTaskOccurOnDate(a, tomorrowKey) || a.plannedDay === tomorrowDow ? 2 : 0;
-        const bTomorrow = doesTaskOccurOnDate(b, tomorrowKey) || b.plannedDay === tomorrowDow ? 2 : 0;
+        const aTomorrow =
+          doesTaskOccurOnDate(a, tomorrowKey, state.vacation_periods) || a.plannedDay === tomorrowDow
+            ? 2
+            : 0;
+        const bTomorrow =
+          doesTaskOccurOnDate(b, tomorrowKey, state.vacation_periods) || b.plannedDay === tomorrowDow
+            ? 2
+            : 0;
         if (aTomorrow !== bTomorrow) return bTomorrow - aTomorrow;
         return (b.impact === 'high' ? 1 : 0) - (a.impact === 'high' ? 1 : 0);
       })
       .slice(0, 12);
-  }, [state.tasks, tomorrowKey, tomorrowDow]);
+  }, [state.tasks, state.vacation_periods, tomorrowKey, tomorrowDow]);
 
   // Step 3: Daily Summary metrics
   const summary = useMemo(() => {
@@ -129,7 +135,7 @@ export const ShutdownRitualModal: React.FC = () => {
           !t.archived &&
           (getTaskCompletionDates(t).includes(todayKey) ||
             isTaskTop3ForDate(t, todayKey) ||
-            doesTaskOccurOnDate(t, todayKey))
+            doesTaskOccurOnDate(t, todayKey, state.vacation_periods))
       )
       .reduce((sum, t) => sum + (t.focusedMinutes ?? 0), 0);
 
@@ -143,7 +149,7 @@ export const ShutdownRitualModal: React.FC = () => {
 
     const activeChallenge = state.challenges.find((c) => c.status === 'active') ?? null;
     const challengeSummary = activeChallenge
-      ? getChallengeSummary(activeChallenge, todayKey)
+      ? getChallengeSummary(activeChallenge, todayKey, state.vacation_periods)
       : null;
 
     const todayWorkout =
@@ -161,7 +167,15 @@ export const ShutdownRitualModal: React.FC = () => {
       todayWorkout,
       workoutDone,
     };
-  }, [state.tasks, state.habits, state.challenges, state.workoutPlan, todayKey, todayDow]);
+  }, [
+    state.tasks,
+    state.habits,
+    state.challenges,
+    state.workoutPlan,
+    state.vacation_periods,
+    todayKey,
+    todayDow,
+  ]);
 
   const handleQuickAddTomorrowPriority = (e: React.FormEvent) => {
     e.preventDefault();
@@ -218,7 +232,7 @@ export const ShutdownRitualModal: React.FC = () => {
             type="button"
             disabled={step === 1}
             onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : s))}
-            className="inline-flex items-center gap-1 rounded-xl border border-input bg-transparent px-3.5 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-35 transition-colors shrink-0"
+            className="inline-flex items-center justify-center gap-1 min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground disabled:opacity-35 transition-colors shrink-0 cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" />
             <span>Voltar</span>
@@ -228,7 +242,7 @@ export const ShutdownRitualModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : s))}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] transition-all shrink-0 cursor-pointer"
             >
               <span>{step === 1 ? 'Próximo: Top 3 de Amanhã' : 'Ver Resumo do Dia'}</span>
               <ChevronRight className="h-4 w-4" />
@@ -237,7 +251,7 @@ export const ShutdownRitualModal: React.FC = () => {
             <button
               type="button"
               onClick={handleFinishShutdown}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-success px-5 py-2 text-sm font-semibold text-[#050507] shadow-[0_0_20px_-4px_var(--success)] hover:brightness-105 active:scale-[0.99] transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl bg-success px-5 py-2 text-xs sm:text-sm font-semibold text-[#050507] shadow-[0_0_20px_-4px_var(--success)] hover:brightness-105 active:scale-[0.98] transition-all shrink-0 cursor-pointer"
             >
               <span>Encerrar Dia</span>
               <ArrowRight className="h-4 w-4" />
@@ -519,10 +533,16 @@ export const ShutdownRitualModal: React.FC = () => {
                         className={`font-semibold ${
                           summary.challengeSummary.isTodayCompleted
                             ? 'text-success'
-                            : 'text-warning'
+                            : summary.challengeSummary.isPausedToday
+                              ? 'text-muted-foreground'
+                              : 'text-warning'
                         }`}
                       >
-                        {summary.challengeSummary.isTodayCompleted ? 'Feito' : 'Pendente'}
+                        {summary.challengeSummary.isTodayCompleted
+                          ? 'Feito'
+                          : summary.challengeSummary.isPausedToday
+                            ? 'Em pausa'
+                            : 'Pendente'}
                       </span>
                     </p>
                   )}

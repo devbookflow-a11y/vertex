@@ -313,8 +313,8 @@ export const GoalsTab: React.FC = () => {
       </header>
 
       {/* Top KPIs of Overall Progress */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Progresso Geral
@@ -726,7 +726,7 @@ export const GoalsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setGoalModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -734,7 +734,7 @@ export const GoalsTab: React.FC = () => {
               type="submit"
               form="goal-edit-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all shrink-0 cursor-pointer"
             >
               {editingGoal ? 'Salvar Alterações' : 'Criar Meta'}
             </button>
@@ -782,16 +782,16 @@ export const GoalsTab: React.FC = () => {
 
             <div className="sm:col-span-2">
               <FieldLabel>Período</FieldLabel>
-              <div className="grid grid-cols-5 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+              <div className="grid grid-cols-5 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
                 {QUARTER_META.map((q) => (
                   <button
                     key={q.id}
                     type="button"
                     onClick={() => setFormQuarter(q.id)}
-                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-lg py-1.5 min-h-[36px] text-xs font-medium transition-colors cursor-pointer ${
                       formQuarter === q.id
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     {q.shortLabel}
@@ -814,16 +814,16 @@ export const GoalsTab: React.FC = () => {
 
           <div>
             <FieldLabel>Status</FieldLabel>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
               {(['active', 'achieved', 'paused'] as GoalStatus[]).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setFormStatus(st)}
-                  className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-lg py-1.5 min-h-[36px] text-xs font-medium transition-colors cursor-pointer ${
                     formStatus === st
-                      ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                      ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs font-semibold'
+                      : 'text-muted-foreground hover:text-foreground border border-transparent'
                   }`}
                 >
                   {STATUS_META[st].label}
@@ -899,7 +899,7 @@ export const GoalsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setProjectGoalTarget(null)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -907,7 +907,7 @@ export const GoalsTab: React.FC = () => {
               type="submit"
               form="goal-linked-project-form"
               disabled={!projTitle.trim() || !projNextAction.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all shrink-0 cursor-pointer"
             >
               Criar e Vincular Projeto
             </button>
@@ -945,7 +945,7 @@ export const GoalsTab: React.FC = () => {
 
           <div>
             <FieldLabel>Status inicial no Radar</FieldLabel>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
               {(['focus', 'waiting', 'incubator'] as ProjectStatus[]).map((st) => {
                 const blocked = st === 'focus' && focusProjectsCount >= 3;
                 return (
@@ -954,10 +954,10 @@ export const GoalsTab: React.FC = () => {
                     type="button"
                     disabled={blocked}
                     onClick={() => setProjStatus(st)}
-                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
+                    className={`rounded-lg py-1.5 min-h-[36px] text-xs font-medium transition-colors disabled:opacity-40 cursor-pointer ${
                       projStatus === st
-                        ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs font-semibold'
+                        : 'text-muted-foreground hover:text-foreground border border-transparent'
                     }`}
                   >
                     {PROJECT_STATUS_LABEL[st]}

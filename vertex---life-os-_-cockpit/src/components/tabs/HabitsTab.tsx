@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Flame,
   Link2,
+  PauseCircle,
   Plus,
   Sparkles,
   Trash2,
@@ -15,17 +16,26 @@ import {
   HabitFrequency,
   PILLAR_LIST,
   PillarId,
+  VacationPeriod,
   WEEK_DAYS_MON_FIRST,
   formatSafeUrl,
   getHabitCurrentStreak,
   getTodayDateKey,
+  isDateInPause,
   isHabitScheduledOnDay,
   parseDateKey,
   toDateKey,
 } from '../../types/planner';
 import { ConsistencyHeatmap } from '../ConsistencyHeatmap';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
-import { FieldLabel, TactileInput } from '../ui/TactileFormControls';
+import {
+  FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+  PillarSelector,
+  TactileInput,
+  TactileSelect,
+} from '../ui/TactileFormControls';
 
 const WEEKDAYS_SUN_FIRST = [
   { id: 0, letter: 'D', short: 'Dom' },
@@ -43,7 +53,11 @@ const FREQUENCY_OPTIONS: { value: HabitFrequency; label: string }[] = [
   { value: 'custom_days', label: 'Dias específicos' },
 ];
 
-function computeHabitRate30d(habit: Habit, todayDate: Date): number {
+function computeHabitRate30d(
+  habit: Habit,
+  todayDate: Date,
+  vacationPeriods?: VacationPeriod[]
+): number {
   let scheduled = 0;
   let completed = 0;
   const doneSet = new Set(habit.completedDates);
@@ -56,9 +70,15 @@ function computeHabitRate30d(habit: Habit, todayDate: Date): number {
       0,
       0
     );
+    const dateKey = toDateKey(d);
     if (isHabitScheduledOnDay(habit, d.getDay())) {
-      scheduled += 1;
-      if (doneSet.has(toDateKey(d))) completed += 1;
+      const isFrozen = Boolean(isDateInPause(dateKey, vacationPeriods, 'freezeStreaks'));
+      if (doneSet.has(dateKey)) {
+        scheduled += 1;
+        completed += 1;
+      } else if (!isFrozen) {
+        scheduled += 1;
+      }
     }
   }
   return scheduled > 0 ? Math.round((completed / scheduled) * 100) : 0;
@@ -124,20 +144,27 @@ export const HabitsTab: React.FC = () => {
     return state.habits.filter((h) => h.pillarId === pillarFilter);
   }, [state.habits, pillarFilter]);
 
+  const activeFreezePause = useMemo(
+    () => isDateInPause(todayKey, state.vacation_periods, 'freezeStreaks'),
+    [todayKey, state.vacation_periods]
+  );
+
   const kpis = useMemo(() => {
     const scheduledToday = state.habits.filter((h) => isHabitScheduledOnDay(h, todayDow));
     const doneToday = scheduledToday.filter((h) => h.completedDates.includes(todayKey)).length;
     const todayPct =
       scheduledToday.length > 0 ? Math.round((doneToday / scheduledToday.length) * 100) : 0;
     const bestStreak = state.habits.reduce(
-      (max, h) => Math.max(max, getHabitCurrentStreak(h, todayKey)),
+      (max, h) => Math.max(max, getHabitCurrentStreak(h, todayKey, state.vacation_periods)),
       0
     );
     const avgRate =
       state.habits.length > 0
         ? Math.round(
-            state.habits.reduce((sum, h) => sum + computeHabitRate30d(h, todayDate), 0) /
-              state.habits.length
+            state.habits.reduce(
+              (sum, h) => sum + computeHabitRate30d(h, todayDate, state.vacation_periods),
+              0
+            ) / state.habits.length
           )
         : 0;
     return {
@@ -147,7 +174,7 @@ export const HabitsTab: React.FC = () => {
       bestStreak,
       avgRate,
     };
-  }, [state.habits, todayDate, todayDow, todayKey]);
+  }, [state.habits, state.vacation_periods, todayDate, todayDow, todayKey]);
 
   const openNewModal = () => {
     setEditingHabit(null);
@@ -247,8 +274,8 @@ export const HabitsTab: React.FC = () => {
       </div>
 
       {/* Top KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bento rounded-2xl p-4 space-y-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bento rounded-2xl p-4 space-y-1.5 min-w-0">
           <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
             Hoje
           </span>
@@ -267,11 +294,18 @@ export const HabitsTab: React.FC = () => {
         </div>
 
         <div className="bento rounded-2xl p-4 space-y-1.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Melhor Streak
             </span>
-            <Flame className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            {activeFreezePause ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)] shrink-0">
+                <PauseCircle className="h-3 w-3 shrink-0" />
+                <span>Congelado</span>
+              </span>
+            ) : (
+              <Flame className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            )}
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-mono font-semibold text-[var(--text-main)] tabular-nums">
@@ -279,7 +313,9 @@ export const HabitsTab: React.FC = () => {
             </span>
             <span className="text-xs text-[var(--text-muted)]">seguidos</span>
           </div>
-          <p className="text-[11px] text-[var(--text-muted)]">Maior sequência atual</p>
+          <p className="text-[11px] text-[var(--text-muted)]">
+            {activeFreezePause ? 'Protegido durante a pausa' : 'Maior sequência atual'}
+          </p>
         </div>
 
         <div className="bento rounded-2xl p-4 space-y-1.5">
@@ -353,7 +389,7 @@ export const HabitsTab: React.FC = () => {
       </div>
 
       {/* Main Bento Habits List */}
-      <section className="bento rounded-2xl p-5">
+      <section className="bento rounded-2xl p-4 sm:p-5 min-w-0">
         {filteredHabits.length === 0 ? (
           <div className="py-10 text-center space-y-3">
             <p className="text-sm text-[var(--text-muted)]">
@@ -373,8 +409,8 @@ export const HabitsTab: React.FC = () => {
           <div className="divide-y divide-[var(--card-border)]">
             {filteredHabits.map((habit) => {
               const isDoneToday = habit.completedDates.includes(todayKey);
-              const streak = getHabitCurrentStreak(habit, todayKey);
-              const rate30 = computeHabitRate30d(habit, todayDate);
+              const streak = getHabitCurrentStreak(habit, todayKey, state.vacation_periods);
+              const rate30 = computeHabitRate30d(habit, todayDate, state.vacation_periods);
               const pillarObj = PILLAR_LIST.find((p) => p.id === habit.pillarId);
               const safeUrl = formatSafeUrl(habit.externalUrl);
 
@@ -437,8 +473,17 @@ export const HabitsTab: React.FC = () => {
                         {streak > 0 && (
                           <>
                             <span>•</span>
-                            <span className="inline-flex items-center gap-0.5 font-mono text-amber-400">
-                              <Flame className="h-3 w-3" />
+                            <span
+                              className={`inline-flex items-center gap-0.5 font-mono ${
+                                activeFreezePause ? 'text-[var(--text-muted)]' : 'text-amber-400'
+                              }`}
+                              title={activeFreezePause ? 'Streak congelado durante a pausa' : undefined}
+                            >
+                              {activeFreezePause ? (
+                                <PauseCircle className="h-3 w-3 shrink-0" />
+                              ) : (
+                                <Flame className="h-3 w-3 shrink-0" />
+                              )}
                               {streak}d
                             </span>
                           </>
@@ -448,23 +493,36 @@ export const HabitsTab: React.FC = () => {
                   </div>
 
                   {/* Right: Interactive Last 7 Days Matrix + Actions */}
-                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0 self-start lg:self-center">
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0 self-start lg:self-center min-w-0">
+                    <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto touch-scroll-x max-w-full pb-0.5">
                       {last7Days.map((day) => {
                         const checked = habit.completedDates.includes(day.dateKey);
                         const scheduled = isHabitScheduledOnDay(habit, day.dow);
+                        const frozenPause = isDateInPause(
+                          day.dateKey,
+                          state.vacation_periods,
+                          'freezeStreaks'
+                        );
                         return (
                           <button
                             key={day.dateKey}
                             type="button"
                             onClick={() => toggleHabitDate(habit.id, day.dateKey)}
-                            title={`${day.short} ${day.dayNum} • ${checked ? 'Concluído' : 'Pendente'}`}
+                            title={`${day.short} ${day.dayNum} • ${
+                              checked
+                                ? 'Concluído'
+                                : frozenPause
+                                  ? `Em pausa (${frozenPause.title}) — streak congelado`
+                                  : 'Pendente'
+                            }`}
                             className={`flex flex-col items-center justify-center h-9 w-8 rounded-lg border text-[10px] font-mono transition-all ${
                               checked
                                 ? 'text-white border-transparent'
                                 : !scheduled
                                   ? 'hatch-cell border-[var(--card-border)] text-[var(--text-muted)] opacity-60'
-                                  : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--card-hover)]'
+                                  : frozenPause
+                                    ? 'border-dashed border-[var(--card-hover)] bg-[var(--accent-tint)]/30 text-[var(--text-muted)]'
+                                    : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--card-hover)]'
                             } ${day.isToday ? 'ring-1 ring-[var(--accent)]' : ''}`}
                             style={checked ? { backgroundColor: 'var(--accent)' } : undefined}
                           >
@@ -529,15 +587,14 @@ export const HabitsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] shrink-0"
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_SECONDARY_BTN_CLASS}`}
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="habit-form"
-              className="flex-1 sm:flex-none rounded-xl px-5 py-2 text-sm font-semibold text-white shrink-0"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_PRIMARY_BTN_CLASS}`}
             >
               {editingHabit ? 'Salvar' : 'Criar Hábito'}
             </button>
@@ -546,7 +603,7 @@ export const HabitsTab: React.FC = () => {
       >
         <form id="habit-form" onSubmit={handleSave} className="space-y-4">
           <div>
-            <FieldLabel htmlFor="habit-title">Nome do Hábito</FieldLabel>
+            <FieldLabel htmlFor="habit-title" required>Nome do Hábito</FieldLabel>
             <TactileInput
               id="habit-title"
               value={title}
@@ -556,41 +613,49 @@ export const HabitsTab: React.FC = () => {
             />
           </div>
 
+          <div>
+            <FieldLabel>Pilar</FieldLabel>
+            <PillarSelector
+              value={pillarId}
+              onChange={(p) => {
+                if (p) setPillarId(p);
+              }}
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <FieldLabel htmlFor="habit-pillar">Pilar</FieldLabel>
-              <select
-                id="habit-pillar"
-                value={pillarId}
-                onChange={(e) => setPillarId(e.target.value as PillarId)}
-                className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] focus:outline-none focus:ring-2"
-              >
-                {PILLAR_LIST.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
               <FieldLabel htmlFor="habit-freq">Frequência</FieldLabel>
-              <select
+              <TactileSelect
                 id="habit-freq"
                 value={frequency}
                 onChange={(e) => setFrequency(e.target.value as HabitFrequency)}
-                className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] focus:outline-none focus:ring-2"
               >
                 {FREQUENCY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
-              </select>
+              </TactileSelect>
+            </div>
+            <div>
+              <FieldLabel htmlFor="habit-target-streak">Meta de Sequência (dias)</FieldLabel>
+              <TactileInput
+                id="habit-target-streak"
+                type="number"
+                min={1}
+                max={365}
+                value={targetStreak}
+                onChange={(e) =>
+                  setTargetStreak(Math.min(365, Math.max(1, Number(e.target.value) || 21)))
+                }
+                className="tabular-nums"
+              />
             </div>
           </div>
 
           {frequency === 'custom_days' && (
-            <div className="space-y-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3">
+            <div className="space-y-2 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3.5">
               <FieldLabel>Dias da Semana</FieldLabel>
               <div className="grid grid-cols-7 gap-1.5">
                 {WEEKDAYS_SUN_FIRST.map((wd) => {
@@ -600,12 +665,11 @@ export const HabitsTab: React.FC = () => {
                       key={wd.id}
                       type="button"
                       onClick={() => toggleCustomDay(wd.id)}
-                      className={`h-9 rounded-xl border text-xs font-mono font-semibold transition-all ${
+                      className={`h-10 rounded-xl border text-xs font-mono font-semibold transition-all cursor-pointer ${
                         selected
-                          ? 'text-white border-transparent'
-                          : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)]'
+                          ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                          : 'border-[var(--card-border)] bg-card text-muted-foreground hover:text-foreground'
                       }`}
-                      style={selected ? { backgroundColor: 'var(--accent)' } : undefined}
                     >
                       {wd.letter}
                     </button>
@@ -614,20 +678,6 @@ export const HabitsTab: React.FC = () => {
               </div>
             </div>
           )}
-
-          <div>
-            <FieldLabel htmlFor="habit-target-streak">Meta de Sequência (dias)</FieldLabel>
-            <TactileInput
-              id="habit-target-streak"
-              type="number"
-              min={1}
-              max={365}
-              value={targetStreak}
-              onChange={(e) =>
-                setTargetStreak(Math.min(365, Math.max(1, Number(e.target.value) || 21)))
-              }
-            />
-          </div>
 
           <div>
             <FieldLabel htmlFor="habit-url">Link externo (opcional)</FieldLabel>

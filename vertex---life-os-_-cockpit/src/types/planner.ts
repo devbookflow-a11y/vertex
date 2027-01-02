@@ -865,6 +865,39 @@ export interface Task {
   createdAt: string;
 }
 
+export type FocusTimerMode = '15' | '25' | '50' | 'custom' | 'free';
+export type FocusTargetKind = 'task' | 'pillar' | 'free';
+
+export interface FocusSessionLog {
+  id: string;
+  date: string; // "YYYY-MM-DD"
+  mode: FocusTimerMode;
+  durationSeconds: number;
+  durationMinutes: number;
+  taskId?: string;
+  taskTitle?: string;
+  customTitle?: string;
+  macroPillar?: WheelOfLifeMacroPillar;
+  pillarId: PillarId;
+  startedAt: string; // ISO timestamp
+  completedAt: string; // ISO timestamp
+}
+
+export interface ActiveFocusTimerState {
+  mode: FocusTimerMode;
+  customMinutes: number;
+  targetSeconds: number | null; // null in 'free' stopwatch mode
+  startedAt: number | null; // epoch ms
+  pausedAt: number | null; // epoch ms
+  accumulatedPausedMs: number;
+  targetKind: FocusTargetKind;
+  linkedTaskId: string | null;
+  linkedPillarId: PillarId;
+  macroPillar: WheelOfLifeMacroPillar;
+  customTitle: string;
+  dateKey: string;
+}
+
 export interface TimeBlock {
   id: string;
   startTime: string; // "HH:MM"
@@ -898,6 +931,192 @@ export interface Holiday {
   isRecurringYearly: boolean;
   enabled: boolean;
   hideFixedBlocks?: boolean; // padrão true
+}
+
+export type VacationPeriodType = 'total' | 'parcial';
+
+export type VacationPauseOptionKey =
+  | 'pauseFixedBlocks'
+  | 'pauseRecurringTasks'
+  | 'freezeStreaks'
+  | 'hideBurnoutAlerts';
+
+export const VACATION_PERIOD_TYPE_LABELS: Record<VacationPeriodType, string> = {
+  total: 'Férias Totais',
+  parcial: 'Recesso Parcial',
+};
+
+export interface VacationPeriod {
+  id: string;
+  title: string;
+  startDate: string; // "YYYY-MM-DD"
+  endDate: string; // "YYYY-MM-DD"
+  type: VacationPeriodType;
+  pauseFixedBlocks: boolean;
+  pauseRecurringTasks: boolean;
+  freezeStreaks: boolean;
+  hideBurnoutAlerts: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type VacationPeriodStatus = 'active' | 'scheduled' | 'completed';
+
+/**
+ * Centralized helper to determine whether a date (YYYY-MM-DD) falls inside an active VacationPeriod.
+ * When `optionKey` is provided, only returns a matching period whose specific pause flag is enabled.
+ */
+export function isDateInPause(
+  dateStr: string,
+  vacationPeriods?: VacationPeriod[],
+  optionKey?: VacationPauseOptionKey
+): VacationPeriod | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  if (!vacationPeriods || vacationPeriods.length === 0) return null;
+
+  for (const period of vacationPeriods) {
+    if (!period.startDate || !period.endDate) continue;
+    if (dateStr >= period.startDate && dateStr <= period.endDate) {
+      if (optionKey && !period[optionKey]) continue;
+      return period;
+    }
+  }
+  return null;
+}
+
+export function getVacationPeriodStatus(
+  period: VacationPeriod,
+  todayKey: string = getTodayDateKey()
+): VacationPeriodStatus {
+  if (todayKey >= period.startDate && todayKey <= period.endDate) return 'active';
+  if (todayKey < period.startDate) return 'scheduled';
+  return 'completed';
+}
+
+export type ReviewSectionId = 'productivity' | 'wellbeing' | 'frequency';
+
+export type ActivityTrackerPillar =
+  | 'Produtividade'
+  | 'Visão'
+  | 'Autocuidado'
+  | 'Estilo de Vida';
+
+export type ActivityGoalPeriod = 'week' | 'month' | 'year';
+
+export const ACTIVITY_PILLAR_LIST: {
+  id: ActivityTrackerPillar;
+  label: ActivityTrackerPillar;
+  hex: string;
+}[] = [
+  { id: 'Produtividade', label: 'Produtividade', hex: '#8057E3' },
+  { id: 'Visão', label: 'Visão', hex: '#38BDF8' },
+  { id: 'Autocuidado', label: 'Autocuidado', hex: '#8FD84A' },
+  { id: 'Estilo de Vida', label: 'Estilo de Vida', hex: '#F59E0B' },
+];
+
+export const ACTIVITY_PILLAR_META: Record<
+  ActivityTrackerPillar,
+  { id: ActivityTrackerPillar; label: ActivityTrackerPillar; hex: string }
+> = {
+  Produtividade: ACTIVITY_PILLAR_LIST[0],
+  Visão: ACTIVITY_PILLAR_LIST[1],
+  Autocuidado: ACTIVITY_PILLAR_LIST[2],
+  'Estilo de Vida': ACTIVITY_PILLAR_LIST[3],
+};
+
+export const ACTIVITY_GOAL_PERIOD_LABELS: Record<
+  ActivityGoalPeriod,
+  { label: string; inPeriod: string; perPeriod: string }
+> = {
+  week: { label: 'Semana', inPeriod: 'na semana', perPeriod: 'por semana' },
+  month: { label: 'Mês', inPeriod: 'no mês', perPeriod: 'por mês' },
+  year: { label: 'Ano', inPeriod: 'no ano', perPeriod: 'por ano' },
+};
+
+export interface ActivityTracker {
+  id: string;
+  title: string;
+  pillar: ActivityTrackerPillar;
+  icon: string;
+  goalCount: number | null;
+  goalPeriod: ActivityGoalPeriod | null;
+  archived: boolean;
+  createdAt: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  trackerId: string;
+  loggedAt: string; // ISO YYYY-MM-DDTHH:mm:ss or YYYY-MM-DD
+  durationMinutes: number | null;
+  note: string | null;
+}
+
+export function getActivityLogDateKey(loggedAt: string): string {
+  if (!loggedAt) return '';
+  const trimmed = loggedAt.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return trimmed.slice(0, 10);
+  }
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    return toDateKey(parsed);
+  }
+  return '';
+}
+
+export function getLocalIsoDateTimeNow(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  return `${y}-${m}-${d}T${hh}:${mm}:${ss}`;
+}
+
+export function getWeekBoundsForDateKey(
+  dateKey: string,
+  weekStartsOn: WeekStartDay = 'monday'
+): { startKey: string; endKey: string } {
+  const dt = parseDateKey(dateKey);
+  const dow = dt.getDay();
+  const offset = weekStartsOn === 'sunday' ? dow : (dow + 6) % 7;
+  const startKey = addDaysToDateKey(dateKey, -offset);
+  const endKey = addDaysToDateKey(startKey, 6);
+  return { startKey, endKey };
+}
+
+export function getActivityCounts(
+  logs: ActivityLog[],
+  trackerId: string | null,
+  referenceDateKey: string = getTodayDateKey(),
+  weekStartsOn: WeekStartDay = 'monday'
+): { weekCount: number; monthCount: number; yearCount: number; totalCount: number } {
+  const { startKey: weekStart, endKey: weekEnd } = getWeekBoundsForDateKey(
+    referenceDateKey,
+    weekStartsOn
+  );
+  const monthPrefix = referenceDateKey.slice(0, 7);
+  const yearPrefix = referenceDateKey.slice(0, 4);
+
+  let weekCount = 0;
+  let monthCount = 0;
+  let yearCount = 0;
+  let totalCount = 0;
+
+  for (const log of logs) {
+    if (trackerId && log.trackerId !== trackerId) continue;
+    const dk = getActivityLogDateKey(log.loggedAt);
+    if (!dk) continue;
+    totalCount += 1;
+    if (dk >= weekStart && dk <= weekEnd) weekCount += 1;
+    if (dk.startsWith(monthPrefix)) monthCount += 1;
+    if (dk.startsWith(yearPrefix)) yearCount += 1;
+  }
+
+  return { weekCount, monthCount, yearCount, totalCount };
 }
 
 /** Legacy Routine structure preserved for backward-compatible JSON import/export */
@@ -1011,6 +1230,7 @@ export interface PlannerState {
   tasks: Task[];
   timeBlocks: TimeBlock[];
   holidays: Holiday[];
+  vacation_periods: VacationPeriod[];
   routines: Routine[];
   habits: Habit[];
   routineFlows: RoutineFlow[];
@@ -1033,6 +1253,9 @@ export interface PlannerState {
   inbox: InboxItem[];
   weeklyReview: WeeklyReviewProgress;
   dailyWellbeing?: Record<string, DailyWellbeing>;
+  focusSessions?: FocusSessionLog[];
+  activity_trackers: ActivityTracker[];
+  activity_logs: ActivityLog[];
   updatedAt: string;
 }
 
@@ -1063,7 +1286,10 @@ export function getUserInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function getHabitBestStreak(habit: Habit): number {
+export function getHabitBestStreak(
+  habit: Habit,
+  vacationPeriods?: VacationPeriod[]
+): number {
   const uniqueDates = Array.from(new Set(habit.completedDates))
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
     .sort();
@@ -1074,13 +1300,15 @@ export function getHabitBestStreak(habit: Habit): number {
   for (let i = 1; i < uniqueDates.length; i++) {
     const prevKey = uniqueDates[i - 1];
     const currKey = uniqueDates[i];
-    // Count consecutive scheduled occurrences between prevKey and currKey
+    // Count consecutive scheduled occurrences between prevKey and currKey;
+    // paused days with freezeStreaks act as a neutral bridge.
     let brokeStreak = false;
     let cursor = addDaysToDateKey(prevKey, 1);
     let safety = 0;
     while (cursor < currKey && safety < 400) {
       const dow = parseDateKey(cursor).getDay();
-      if (isHabitScheduledOnDay(habit, dow)) {
+      const isFrozen = Boolean(isDateInPause(cursor, vacationPeriods, 'freezeStreaks'));
+      if (!isFrozen && isHabitScheduledOnDay(habit, dow)) {
         brokeStreak = true;
         break;
       }
@@ -1375,7 +1603,11 @@ export function isHabitScheduledOnDay(habit: Habit, dayOfWeek: number): boolean 
   return habit.customDays.includes(dayOfWeek);
 }
 
-export function getHabitCurrentStreak(habit: Habit, todayKey = getTodayDateKey()): number {
+export function getHabitCurrentStreak(
+  habit: Habit,
+  todayKey = getTodayDateKey(),
+  vacationPeriods?: VacationPeriod[]
+): number {
   const completedSet = new Set(habit.completedDates);
   let streak = 0;
   let cursor = todayKey;
@@ -1385,11 +1617,13 @@ export function getHabitCurrentStreak(habit: Habit, todayKey = getTodayDateKey()
     cursor = addDaysToDateKey(cursor, -1);
   }
 
-  for (let i = 0; i < 365; i++) {
+  for (let i = 0; i < 400; i++) {
     const dow = parseDateKey(cursor).getDay();
     const scheduled = isHabitScheduledOnDay(habit, dow);
     if (completedSet.has(cursor)) {
       streak += 1;
+    } else if (isDateInPause(cursor, vacationPeriods, 'freezeStreaks')) {
+      // Neutral bridge: frozen pause days neither increment nor reset the streak
     } else if (scheduled) {
       break;
     }
@@ -1457,11 +1691,13 @@ export interface ChallengeDayCell {
   isCompleted: boolean;
   isToday: boolean;
   isFuture: boolean;
+  isFrozen?: boolean;
 }
 
 export function getChallengeDayList(
   challenge: Challenge,
-  todayKey = getTodayDateKey()
+  todayKey = getTodayDateKey(),
+  vacationPeriods?: VacationPeriod[]
 ): ChallengeDayCell[] {
   const completedSet = new Set(challenge.completedDates);
   const total = Math.max(1, Math.min(365, Math.round(challenge.durationDays || 21)));
@@ -1469,24 +1705,38 @@ export function getChallengeDayList(
 
   for (let i = 0; i < total; i++) {
     const dateKey = addDaysToDateKey(challenge.startDate, i);
+    const isCompleted = completedSet.has(dateKey);
+    const isFrozen =
+      !isCompleted && Boolean(isDateInPause(dateKey, vacationPeriods, 'freezeStreaks'));
     cells.push({
       dayNumber: i + 1,
       dateKey,
-      isCompleted: completedSet.has(dateKey),
+      isCompleted,
       isToday: dateKey === todayKey,
       isFuture: dateKey > todayKey,
+      isFrozen,
     });
   }
 
   return cells;
 }
 
-export function getChallengeSummary(challenge: Challenge, todayKey = getTodayDateKey()) {
-  const days = getChallengeDayList(challenge, todayKey);
+export function getChallengeSummary(
+  challenge: Challenge,
+  todayKey = getTodayDateKey(),
+  vacationPeriods?: VacationPeriod[]
+) {
+  const days = getChallengeDayList(challenge, todayKey, vacationPeriods);
   const totalDays = days.length;
   const completedCount = days.filter((d) => d.isCompleted).length;
-  const percent = totalDays > 0 ? Math.round((completedCount / totalDays) * 100) : 0;
+  const frozenDaysCount = days.filter((d) => d.isFrozen && !d.isFuture).length;
+  const effectiveDenominator = Math.max(1, totalDays - frozenDaysCount);
+  const percent =
+    totalDays > 0
+      ? Math.min(100, Math.round((completedCount / effectiveDenominator) * 100))
+      : 0;
   const todayCell = days.find((d) => d.isToday) ?? null;
+  const isPausedToday = Boolean(isDateInPause(todayKey, vacationPeriods, 'freezeStreaks'));
 
   let currentDayNumber = 1;
   if (todayCell) {
@@ -1501,11 +1751,13 @@ export function getChallengeSummary(challenge: Challenge, todayKey = getTodayDat
     days,
     totalDays,
     completedCount,
+    frozenDaysCount,
     percent,
     currentDayNumber,
     todayCell,
     isTodayCompleted: todayCell ? todayCell.isCompleted : false,
     isInCycle: todayCell !== null,
+    isPausedToday,
   };
 }
 
@@ -1691,8 +1943,21 @@ export function getTaskCompletionDates(task: Task): string[] {
 /**
  * Pure date-occurrence engine (local YYYY-MM-DD, zero UTC timezone drift).
  */
-export function doesTaskOccurOnDate(task: Task, targetDateKey: string): boolean {
+export function doesTaskOccurOnDate(
+  task: Task,
+  targetDateKey: string,
+  vacationPeriods?: VacationPeriod[]
+): boolean {
   if (!targetDateKey || !/^\d{4}-\d{2}-\d{2}$/.test(targetDateKey)) return false;
+
+  // When pauseRecurringTasks is enabled for this date, recurring tasks (not specific events) are paused
+  if (
+    task.itemType !== 'event' &&
+    isRecurringTask(task) &&
+    isDateInPause(targetDateKey, vacationPeriods, 'pauseRecurringTasks')
+  ) {
+    return false;
+  }
 
   const baseDateKey =
     task.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)
@@ -1860,12 +2125,16 @@ export interface TaskDateOccurrence {
   isProjectedRecurrence: boolean;
 }
 
-export function getTaskOccurrencesOnDate(tasks: Task[], dateKey: string): TaskDateOccurrence[] {
+export function getTaskOccurrencesOnDate(
+  tasks: Task[],
+  dateKey: string,
+  vacationPeriods?: VacationPeriod[]
+): TaskDateOccurrence[] {
   const result: TaskDateOccurrence[] = [];
 
   for (const task of tasks) {
     if (task.archived) continue;
-    if (!doesTaskOccurOnDate(task, dateKey)) continue;
+    if (!doesTaskOccurOnDate(task, dateKey, vacationPeriods)) continue;
 
     const effectiveKey = getTaskEffectiveDateKey(task);
     const isProjectedRecurrence = isRecurringTask(task) && effectiveKey !== dateKey;
@@ -2063,16 +2332,27 @@ export function isTimeBlockSuppressedByHoliday(
   return doesDateHideFixedBlocks(holidays, dateKey);
 }
 
+export function isTimeBlockSuppressedByVacation(
+  block: TimeBlock,
+  dateKey: string,
+  vacationPeriods?: VacationPeriod[]
+): boolean {
+  if (block.type !== 'fixed') return false;
+  return Boolean(isDateInPause(dateKey, vacationPeriods, 'pauseFixedBlocks'));
+}
+
 export function isTimeBlockActiveOnDate(
   block: TimeBlock,
   dateKey: string,
-  holidays?: Holiday[]
+  holidays?: Holiday[],
+  vacationPeriods?: VacationPeriod[]
 ): boolean {
   if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return true;
   const dow = parseDateKey(dateKey).getDay();
   if (!isTimeBlockActiveOnDay(block, dow)) return false;
   if (!isTimeBlockWithinDateRange(block, dateKey)) return false;
   if (isTimeBlockSuppressedByHoliday(block, dateKey, holidays)) return false;
+  if (isTimeBlockSuppressedByVacation(block, dateKey, vacationPeriods)) return false;
   return true;
 }
 

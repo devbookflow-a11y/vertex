@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
+  ActiveFocusTimerState,
   ActiveWorkoutSession,
+  ActivityGoalPeriod,
+  ActivityLog,
+  ActivityTracker,
+  ActivityTrackerPillar,
   COLOR_THEMES,
   Challenge,
   ColorThemeId,
@@ -13,6 +18,8 @@ import {
   EcosystemApp,
   EcosystemCategory,
   EffortLevel,
+  FocusSessionLog,
+  FocusTimerMode,
   Goal,
   GoalMilestone,
   GoalQuarter,
@@ -42,6 +49,7 @@ import {
   PlanningView,
   Project,
   ProjectStatus,
+  ReviewSectionId,
   Routine,
   RoutineFlow,
   RoutineStep,
@@ -59,9 +67,12 @@ import {
   TripPackingItem,
   TripStatus,
   UserProfile,
+  VacationPeriod,
+  VacationPeriodType,
   VertexAccentId,
   WEEK_DAYS_MON_FIRST,
   WeeklyReviewProgress,
+  WheelOfLifeMacroPillar,
   WheelOfLifePeriodKey,
   WheelOfLifeScores,
   WheelOfLifeSnapshot,
@@ -81,6 +92,7 @@ import {
   getChallengeDayList,
   getHomeMaintenanceType,
   getHomeMaintenanceUrgency,
+  getLocalIsoDateTimeNow,
   getLogicalDayKey,
   getLogicalWeekKey,
   getTodayDateKey,
@@ -105,6 +117,13 @@ import {
   loadActiveWorkoutSession,
   saveActiveWorkoutSession,
 } from '../utils/workoutSession';
+import {
+  createIdleFocusTimerState,
+  getMacroPillarMeta,
+  isFocusTimerActive,
+  loadActiveFocusTimerState,
+  saveActiveFocusTimerState,
+} from '../utils/focusTimerSession';
 
 export interface ToastMessage {
   id: string;
@@ -118,6 +137,9 @@ interface PlannerContextValue {
   setActiveTab: (tab: TabId) => void;
   planningView: PlanningView;
   setPlanningView: (view: PlanningView) => void;
+  reviewSection: ReviewSectionId;
+  setReviewSection: (section: ReviewSectionId) => void;
+  openReviewSection: (section: ReviewSectionId) => void;
   mobileHubOpen: boolean;
   setMobileHubOpen: (open: boolean) => void;
   navigateTo: (tab: TabId, subView?: PlanningView) => void;
@@ -161,6 +183,19 @@ interface PlannerContextValue {
   toggleTaskCompleted: (taskId: string, dateKey?: string) => void;
   toggleTaskSubtask: (taskId: string, subtaskId: string) => void;
   addTaskFocusMinutes: (taskId: string, minutes: number) => void;
+  addFocusSession: (input: {
+    date: string;
+    mode: FocusTimerMode;
+    durationSeconds: number;
+    taskId?: string;
+    taskTitle?: string;
+    customTitle?: string;
+    macroPillar?: WheelOfLifeMacroPillar;
+    pillarId: PillarId;
+    startedAt: string;
+    completedAt: string;
+  }) => FocusSessionLog | null;
+  deleteFocusSession: (sessionId: string) => void;
   deferTaskToTomorrow: (taskId: string) => void;
   deferTaskToWeek: (taskId: string) => void;
   toggleTomorrowTop3Task: (taskId: string) => { ok: boolean; reason?: string };
@@ -205,6 +240,40 @@ interface PlannerContextValue {
   toggleHolidayEnabled: (id: string) => void;
   deleteHoliday: (id: string) => void;
   restoreDefaultHolidays: (year?: number) => void;
+
+  // Vacation & Pause Periods (Modo Pausa)
+  addVacationPeriod: (input: {
+    title: string;
+    startDate: string;
+    endDate: string;
+    type: VacationPeriodType;
+    pauseFixedBlocks?: boolean;
+    pauseRecurringTasks?: boolean;
+    freezeStreaks?: boolean;
+    hideBurnoutAlerts?: boolean;
+  }) => void;
+  updateVacationPeriod: (id: string, patch: Partial<VacationPeriod>) => void;
+  deleteVacationPeriod: (id: string) => void;
+  endVacationPeriodToday: (id: string) => void;
+
+  // Activity Frequency Trackers & Quick Logs
+  addActivityTracker: (input: {
+    title: string;
+    pillar: ActivityTrackerPillar;
+    icon: string;
+    goalCount?: number | null;
+    goalPeriod?: ActivityGoalPeriod | null;
+  }) => ActivityTracker | null;
+  updateActivityTracker: (id: string, patch: Partial<ActivityTracker>) => void;
+  toggleArchiveActivityTracker: (id: string) => void;
+  deleteActivityTracker: (id: string) => void;
+  logActivity: (input: {
+    trackerId: string;
+    loggedAt?: string;
+    durationMinutes?: number | null;
+    note?: string | null;
+  }) => ActivityLog | null;
+  deleteActivityLog: (logId: string) => void;
 
   // Habits (Consistency & Streaks)
   toggleHabitDate: (habitId: string, dateKey?: string) => void;
@@ -454,7 +523,11 @@ interface PlannerContextValue {
   newTaskModalOpen: boolean;
   setNewTaskModalOpen: (open: boolean) => void;
   focusTaskId: string | null;
-  openFocusMode: (taskId: string) => void;
+  focusModalOpen: boolean;
+  focusLaunchSource: 'task' | 'launcher';
+  activeFocusTimer: ActiveFocusTimerState;
+  setActiveFocusTimer: React.Dispatch<React.SetStateAction<ActiveFocusTimerState>>;
+  openFocusMode: (taskId?: string, options?: { dateKey?: string }) => void;
   closeFocusMode: () => void;
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -466,6 +539,10 @@ interface PlannerContextValue {
   setIcsExportOpen: (open: boolean) => void;
   holidaysManagerOpen: boolean;
   setHolidaysManagerOpen: (open: boolean) => void;
+  vacationModalOpen: boolean;
+  editingVacationPeriod: VacationPeriod | null;
+  openVacationModal: (period?: VacationPeriod | null) => void;
+  closeVacationModal: () => void;
 
   // Opt-in Local Browser Notifications
   toggleNotificationsEnabled: () => Promise<void>;
@@ -509,16 +586,34 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const syncTimerRef = useRef<number | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('planning');
   const [planningView, setPlanningView] = useState<PlanningView>('today');
+  const [reviewSection, setReviewSection] = useState<ReviewSectionId>('productivity');
   const [mobileHubOpen, setMobileHubOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState<boolean>(false);
   const [newTaskModalOpen, setNewTaskModalOpen] = useState<boolean>(false);
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  const [focusModalOpen, setFocusModalOpen] = useState<boolean>(false);
+  const [focusLaunchSource, setFocusLaunchSource] = useState<'task' | 'launcher'>('task');
+  const [activeFocusTimer, setActiveFocusTimer] = useState<ActiveFocusTimerState>(() =>
+    loadActiveFocusTimerState('25')
+  );
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [shutdownOpen, setShutdownOpen] = useState<boolean>(false);
   const [ecosystemManagerOpen, setEcosystemManagerOpen] = useState<boolean>(false);
   const [icsExportOpen, setIcsExportOpen] = useState<boolean>(false);
   const [holidaysManagerOpen, setHolidaysManagerOpen] = useState<boolean>(false);
+  const [vacationModalOpen, setVacationModalOpen] = useState<boolean>(false);
+  const [editingVacationPeriod, setEditingVacationPeriod] = useState<VacationPeriod | null>(null);
+
+  const openVacationModal = useCallback((period?: VacationPeriod | null) => {
+    setEditingVacationPeriod(period ?? null);
+    setVacationModalOpen(true);
+  }, []);
+
+  const closeVacationModal = useCallback(() => {
+    setVacationModalOpen(false);
+    setEditingVacationPeriod(null);
+  }, []);
   const [activeWorkoutSession, setActiveWorkoutSession] = useState<ActiveWorkoutSession | null>(
     () => loadActiveWorkoutSession()
   );
@@ -528,11 +623,56 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     saveActiveWorkoutSession(activeWorkoutSession);
   }, [activeWorkoutSession]);
 
-  const openFocusMode = useCallback((taskId: string) => {
-    setFocusTaskId(taskId);
-  }, []);
+  useEffect(() => {
+    saveActiveFocusTimerState(activeFocusTimer);
+  }, [activeFocusTimer]);
+
+  const openFocusMode = useCallback(
+    (taskId?: string, options?: { dateKey?: string }) => {
+      const defaultMins = state.settings.defaultFocusMinutes ?? 25;
+      const defaultMode: FocusTimerMode =
+        defaultMins === 15 ? '15' : defaultMins === 50 ? '50' : '25';
+      const targetDateKey = options?.dateKey || getTodayDateKey();
+
+      if (taskId) {
+        const foundTask = state.tasks.find((t) => t.id === taskId);
+        setFocusLaunchSource('task');
+        setFocusTaskId(taskId);
+        setFocusModalOpen(true);
+        setActiveFocusTimer((prev) => {
+          if (isFocusTimerActive(prev) && prev.linkedTaskId === taskId) {
+            return prev;
+          }
+          return createIdleFocusTimerState({
+            mode: defaultMode,
+            targetKind: 'task',
+            linkedTaskId: taskId,
+            linkedPillarId: foundTask?.pillar ?? 'focus',
+            dateKey: targetDateKey,
+          });
+        });
+        return;
+      }
+
+      setFocusLaunchSource('launcher');
+      setFocusTaskId(null);
+      setFocusModalOpen(true);
+      setActiveFocusTimer((prev) => {
+        if (isFocusTimerActive(prev)) {
+          return prev;
+        }
+        return {
+          ...prev,
+          mode: prev.mode === '15' ? defaultMode : prev.mode,
+          dateKey: targetDateKey,
+        };
+      });
+    },
+    [state.settings.defaultFocusMinutes, state.tasks]
+  );
 
   const closeFocusMode = useCallback(() => {
+    setFocusModalOpen(false);
     setFocusTaskId(null);
   }, []);
 
@@ -541,6 +681,12 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (tab === 'planning' && subView) {
       setPlanningView(subView);
     }
+    setMobileHubOpen(false);
+  }, []);
+
+  const openReviewSection = useCallback((section: ReviewSectionId) => {
+    setReviewSection(section);
+    setActiveTab('review');
     setMobileHubOpen(false);
   }, []);
 
@@ -1207,6 +1353,91 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [showToast]
   );
 
+  const addFocusSession = useCallback(
+    (input: {
+      date: string;
+      mode: FocusTimerMode;
+      durationSeconds: number;
+      taskId?: string;
+      taskTitle?: string;
+      customTitle?: string;
+      macroPillar?: WheelOfLifeMacroPillar;
+      pillarId: PillarId;
+      startedAt: string;
+      completedAt: string;
+    }): FocusSessionLog | null => {
+      const safeSeconds = Math.round(input.durationSeconds);
+      if (!Number.isFinite(safeSeconds) || safeSeconds < 60) {
+        return null;
+      }
+      const durationMinutes = Math.max(1, Math.round(safeSeconds / 60));
+      const cleanCustomTitle = input.customTitle?.trim() || undefined;
+      const newLog: FocusSessionLog = {
+        id: generateId('focus'),
+        date: input.date,
+        mode: input.mode,
+        durationSeconds: safeSeconds,
+        durationMinutes,
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...(input.taskTitle ? { taskTitle: input.taskTitle } : {}),
+        ...(cleanCustomTitle ? { customTitle: cleanCustomTitle } : {}),
+        ...(input.macroPillar ? { macroPillar: input.macroPillar } : {}),
+        pillarId: input.pillarId,
+        startedAt: input.startedAt,
+        completedAt: input.completedAt,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        focusSessions: [newLog, ...(prev.focusSessions ?? [])],
+        tasks: input.taskId
+          ? prev.tasks.map((t) =>
+              t.id === input.taskId
+                ? { ...t, focusedMinutes: (t.focusedMinutes ?? 0) + durationMinutes }
+                : t
+            )
+          : prev.tasks,
+      }));
+
+      const displayTarget =
+        input.taskTitle ||
+        cleanCustomTitle ||
+        (input.macroPillar ? getMacroPillarMeta(input.macroPillar).label : '');
+      const targetLabel = displayTarget ? ` em "${displayTarget}"` : '';
+      showToast(`Sessão de ${durationMinutes} min registrada${targetLabel}.`, 'success');
+      return newLog;
+    },
+    [showToast]
+  );
+
+  const deleteFocusSession = useCallback(
+    (sessionId: string) => {
+      setState((prev) => {
+        const target = (prev.focusSessions ?? []).find((s) => s.id === sessionId);
+        if (!target) return prev;
+        return {
+          ...prev,
+          focusSessions: (prev.focusSessions ?? []).filter((s) => s.id !== sessionId),
+          tasks: target.taskId
+            ? prev.tasks.map((t) =>
+                t.id === target.taskId
+                  ? {
+                      ...t,
+                      focusedMinutes: Math.max(
+                        0,
+                        (t.focusedMinutes ?? 0) - target.durationMinutes
+                      ),
+                    }
+                  : t
+              )
+            : prev.tasks,
+        };
+      });
+      showToast('Sessão de foco removida.', 'default');
+    },
+    [showToast]
+  );
+
   const deferTaskToTomorrow = useCallback(
     (taskId: string) => {
       const tomorrowKey = addDaysToDateKey(getTodayDateKey(), 1);
@@ -1668,6 +1899,231 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
         };
       });
       showToast(`Feriados nacionais de ${year} restaurados.`, 'success');
+    },
+    [showToast]
+  );
+
+  // --- VACATION & PAUSE PERIODS (MODO PAUSA) ---
+  const addVacationPeriod: PlannerContextValue['addVacationPeriod'] = useCallback(
+    (input) => {
+      const trimmed = input.title.trim();
+      if (
+        !trimmed ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(input.startDate) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)
+      ) {
+        return;
+      }
+      const startDate = input.startDate <= input.endDate ? input.startDate : input.endDate;
+      const endDate = input.startDate <= input.endDate ? input.endDate : input.startDate;
+      const nowIso = new Date().toISOString();
+      const newPeriod: VacationPeriod = {
+        id: generateId('vac'),
+        title: trimmed,
+        startDate,
+        endDate,
+        type: input.type === 'parcial' ? 'parcial' : 'total',
+        pauseFixedBlocks: input.pauseFixedBlocks ?? true,
+        pauseRecurringTasks: input.pauseRecurringTasks ?? true,
+        freezeStreaks: input.freezeStreaks ?? true,
+        hideBurnoutAlerts: input.hideBurnoutAlerts ?? true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      setState((prev) => ({
+        ...prev,
+        vacation_periods: [...(prev.vacation_periods ?? []), newPeriod].sort((a, b) =>
+          a.startDate.localeCompare(b.startDate)
+        ),
+      }));
+      showToast('Período de pausa salvo.', 'success');
+    },
+    [showToast]
+  );
+
+  const updateVacationPeriod: PlannerContextValue['updateVacationPeriod'] = useCallback(
+    (id, patch) => {
+      const nowIso = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        vacation_periods: (prev.vacation_periods ?? [])
+          .map((p) => {
+            if (p.id !== id) return p;
+            const rawStart = patch.startDate ?? p.startDate;
+            const rawEnd = patch.endDate ?? p.endDate;
+            const startDate = rawStart <= rawEnd ? rawStart : rawEnd;
+            const endDate = rawStart <= rawEnd ? rawEnd : rawStart;
+            return {
+              ...p,
+              ...patch,
+              title: patch.title !== undefined ? patch.title.trim() || p.title : p.title,
+              startDate,
+              endDate,
+              updatedAt: nowIso,
+            };
+          })
+          .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+      }));
+      showToast('Período de pausa atualizado.', 'success');
+    },
+    [showToast]
+  );
+
+  const deleteVacationPeriod = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        vacation_periods: (prev.vacation_periods ?? []).filter((p) => p.id !== id),
+      }));
+      showToast('Período de pausa removido.');
+    },
+    [showToast]
+  );
+
+  const endVacationPeriodToday = useCallback(
+    (id: string) => {
+      const todayKey = getTodayDateKey();
+      const yesterdayKey = addDaysToDateKey(todayKey, -1);
+      const nowIso = new Date().toISOString();
+      setState((prev) => {
+        const list = prev.vacation_periods ?? [];
+        const target = list.find((p) => p.id === id);
+        if (!target) return prev;
+        // If pause started today or later, remove it so the app immediately returns to normal mode;
+        // otherwise close it cleanly on yesterday so today is immediately active again.
+        if (target.startDate >= todayKey) {
+          return {
+            ...prev,
+            vacation_periods: list.filter((p) => p.id !== id),
+          };
+        }
+        return {
+          ...prev,
+          vacation_periods: list.map((p) =>
+            p.id === id ? { ...p, endDate: yesterdayKey, updatedAt: nowIso } : p
+          ),
+        };
+      });
+      showToast('Modo Pausa encerrado. Bem-vindo de volta!', 'success');
+    },
+    [showToast]
+  );
+
+  // --- ACTIVITY FREQUENCY TRACKERS & QUICK LOGS ---
+  const addActivityTracker: PlannerContextValue['addActivityTracker'] = useCallback(
+    (input) => {
+      const cleanedTitle = input.title.trim();
+      if (!cleanedTitle) return null;
+      const goalCount =
+        typeof input.goalCount === 'number' &&
+        Number.isFinite(input.goalCount) &&
+        input.goalCount >= 1 &&
+        input.goalPeriod
+          ? Math.min(9999, Math.round(input.goalCount))
+          : null;
+      const goalPeriod = goalCount !== null && input.goalPeriod ? input.goalPeriod : null;
+
+      const created: ActivityTracker = {
+        id: generateId('act'),
+        title: cleanedTitle,
+        pillar: input.pillar,
+        icon: input.icon || 'sparkles',
+        goalCount,
+        goalPeriod,
+        archived: false,
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => ({
+        ...prev,
+        activity_trackers: [...(prev.activity_trackers ?? []), created],
+      }));
+      showToast(`Atividade "${cleanedTitle}" criada!`, 'success');
+      return created;
+    },
+    [showToast]
+  );
+
+  const updateActivityTracker: PlannerContextValue['updateActivityTracker'] = useCallback(
+    (id, patch) => {
+      setState((prev) => ({
+        ...prev,
+        activity_trackers: (prev.activity_trackers ?? []).map((t) =>
+          t.id === id ? { ...t, ...patch } : t
+        ),
+      }));
+      showToast('Atividade atualizada.', 'success');
+    },
+    [showToast]
+  );
+
+  const toggleArchiveActivityTracker = useCallback(
+    (id: string) => {
+      let nextArchived = false;
+      setState((prev) => ({
+        ...prev,
+        activity_trackers: (prev.activity_trackers ?? []).map((t) => {
+          if (t.id !== id) return t;
+          nextArchived = !t.archived;
+          return { ...t, archived: nextArchived };
+        }),
+      }));
+      showToast(nextArchived ? 'Atividade arquivada.' : 'Atividade restaurada.');
+    },
+    [showToast]
+  );
+
+  const deleteActivityTracker = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        activity_trackers: (prev.activity_trackers ?? []).filter((t) => t.id !== id),
+        activity_logs: (prev.activity_logs ?? []).filter((l) => l.trackerId !== id),
+      }));
+      showToast('Atividade e histórico removidos.');
+    },
+    [showToast]
+  );
+
+  const logActivity: PlannerContextValue['logActivity'] = useCallback(
+    (input) => {
+      const tracker = (state.activity_trackers ?? []).find((t) => t.id === input.trackerId);
+      if (!tracker) return null;
+      const loggedAt =
+        input.loggedAt && /^\d{4}-\d{2}-\d{2}/.test(input.loggedAt.trim())
+          ? input.loggedAt.trim()
+          : getLocalIsoDateTimeNow();
+      const durationMinutes =
+        typeof input.durationMinutes === 'number' &&
+        Number.isFinite(input.durationMinutes) &&
+        input.durationMinutes > 0
+          ? Math.min(1440, Math.round(input.durationMinutes))
+          : null;
+      const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null;
+
+      const entry: ActivityLog = {
+        id: generateId('actlog'),
+        trackerId: input.trackerId,
+        loggedAt,
+        durationMinutes,
+        note,
+      };
+      setState((prev) => ({
+        ...prev,
+        activity_logs: [entry, ...(prev.activity_logs ?? [])],
+      }));
+      showToast(`+1 registrado em ${tracker.title}`, 'success');
+      return entry;
+    },
+    [state.activity_trackers, showToast]
+  );
+
+  const deleteActivityLog = useCallback(
+    (logId: string) => {
+      setState((prev) => ({
+        ...prev,
+        activity_logs: (prev.activity_logs ?? []).filter((l) => l.id !== logId),
+      }));
+      showToast('Registro removido.');
     },
     [showToast]
   );
@@ -3701,6 +4157,9 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setActiveTab,
     planningView,
     setPlanningView,
+    reviewSection,
+    setReviewSection,
+    openReviewSection,
     mobileHubOpen,
     setMobileHubOpen,
     navigateTo,
@@ -3721,6 +4180,8 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     toggleTaskCompleted,
     toggleTaskSubtask,
     addTaskFocusMinutes,
+    addFocusSession,
+    deleteFocusSession,
     deferTaskToTomorrow,
     deferTaskToWeek,
     toggleTomorrowTop3Task,
@@ -3741,6 +4202,16 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     toggleHolidayEnabled,
     deleteHoliday,
     restoreDefaultHolidays,
+    addVacationPeriod,
+    updateVacationPeriod,
+    deleteVacationPeriod,
+    endVacationPeriodToday,
+    addActivityTracker,
+    updateActivityTracker,
+    toggleArchiveActivityTracker,
+    deleteActivityTracker,
+    logActivity,
+    deleteActivityLog,
     toggleHabitDate,
     addHabit,
     updateHabit,
@@ -3833,6 +4304,10 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     newTaskModalOpen,
     setNewTaskModalOpen,
     focusTaskId,
+    focusModalOpen,
+    focusLaunchSource,
+    activeFocusTimer,
+    setActiveFocusTimer,
     openFocusMode,
     closeFocusMode,
     commandPaletteOpen,
@@ -3845,6 +4320,10 @@ export const PlannerProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIcsExportOpen,
     holidaysManagerOpen,
     setHolidaysManagerOpen,
+    vacationModalOpen,
+    editingVacationPeriod,
+    openVacationModal,
+    closeVacationModal,
     toggleNotificationsEnabled,
     sendTestNotification,
     addInboxItem,

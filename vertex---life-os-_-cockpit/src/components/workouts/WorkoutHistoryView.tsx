@@ -23,7 +23,15 @@ import {
 } from '../../types/planner';
 import { formatDurationSummaryPT } from '../../utils/workoutSession';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
-import { DurationSelector, FieldLabel, TactileInput } from '../ui/TactileFormControls';
+import {
+  DurationSelector,
+  FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+  TactileInput,
+  TactileSelect,
+  TactileTextarea,
+} from '../ui/TactileFormControls';
 
 const SURFACE_CARD =
   'rounded-2xl border border-border bg-card text-card-foreground transition-colors duration-150';
@@ -383,7 +391,7 @@ export const WorkoutHistoryView: React.FC = () => {
             <button
               type="button"
               onClick={() => setLogModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_SECONDARY_BTN_CLASS}`}
             >
               Cancelar
             </button>
@@ -391,7 +399,7 @@ export const WorkoutHistoryView: React.FC = () => {
               type="submit"
               form="retroactive-workout-form"
               disabled={!logName.trim() || !logDate}
-              className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-45 transition-colors shrink-0"
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_PRIMARY_BTN_CLASS}`}
             >
               Salvar Registro
             </button>
@@ -404,27 +412,23 @@ export const WorkoutHistoryView: React.FC = () => {
               <FieldLabel htmlFor="log-date-input" required>
                 Data do Treino
               </FieldLabel>
-              <div className="relative">
-                <Calendar className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="log-date-input"
-                  type="date"
-                  required
-                  max={todayKey}
-                  value={logDate}
-                  onChange={(e) => setLogDate(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-input bg-background pl-9 pr-3 text-sm text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/50"
-                />
-              </div>
+              <TactileInput
+                id="log-date-input"
+                type="date"
+                required
+                max={todayKey}
+                value={logDate}
+                onChange={(e) => setLogDate(e.target.value)}
+                className="font-mono tabular-nums"
+              />
             </div>
 
             <div>
               <FieldLabel htmlFor="log-preset-select">Ficha Base</FieldLabel>
-              <select
+              <TactileSelect
                 id="log-preset-select"
                 value={logPresetId}
                 onChange={(e) => applyPreset(e.target.value)}
-                className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/50"
               >
                 <option value="custom">Personalizado / Avulso</option>
                 {state.workoutPlan.map((w) => {
@@ -435,7 +439,7 @@ export const WorkoutHistoryView: React.FC = () => {
                     </option>
                   );
                 })}
-              </select>
+              </TactileSelect>
             </div>
           </div>
 
@@ -458,7 +462,7 @@ export const WorkoutHistoryView: React.FC = () => {
             <DurationSelector value={logDuration} onChange={setLogDuration} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel htmlFor="log-completed-ex">Exercícios Concluídos</FieldLabel>
               <TactileInput
@@ -485,13 +489,13 @@ export const WorkoutHistoryView: React.FC = () => {
 
           <div>
             <FieldLabel htmlFor="log-notes-input">Observações (Opcional)</FieldLabel>
-            <textarea
+            <TactileTextarea
               id="log-notes-input"
               rows={2}
               value={logNotes}
               onChange={(e) => setLogNotes(e.target.value)}
               placeholder="Ex.: Carga aumentada no supino, sensação de energia alta..."
-              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/50 resize-none"
+              className="resize-none"
             />
           </div>
         </form>

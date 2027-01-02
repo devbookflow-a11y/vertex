@@ -8,6 +8,7 @@ import {
   Archive,
   Edit3,
   CheckCircle2,
+  PauseCircle,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import {
@@ -48,9 +49,16 @@ function computeChallengeStreak(
     idx -= 1;
   }
   let streak = 0;
-  while (idx >= 0 && eligible[idx].isCompleted) {
-    streak += 1;
-    idx -= 1;
+  while (idx >= 0) {
+    if (eligible[idx].isCompleted) {
+      streak += 1;
+      idx -= 1;
+    } else if (eligible[idx].isFrozen) {
+      // Neutral bridge: frozen vacation days neither break nor increment the streak
+      idx -= 1;
+    } else {
+      break;
+    }
   }
   return streak;
 }
@@ -80,7 +88,7 @@ export const ChallengesTab: React.FC = () => {
   const counts = useMemo(() => {
     let bestStreak = 0;
     for (const c of state.challenges) {
-      const summary = getChallengeSummary(c, todayKey);
+      const summary = getChallengeSummary(c, todayKey, state.vacation_periods);
       const streak = computeChallengeStreak(summary.days);
       if (streak > bestStreak) bestStreak = streak;
     }
@@ -91,7 +99,7 @@ export const ChallengesTab: React.FC = () => {
       totalCheckins: state.challenges.reduce((sum, c) => sum + c.completedDates.length, 0),
       bestStreak,
     };
-  }, [state.challenges, todayKey]);
+  }, [state.challenges, state.vacation_periods, todayKey]);
 
   const visibleChallenges = useMemo(
     () => state.challenges.filter((c) => c.status === filterStatus),
@@ -292,7 +300,7 @@ export const ChallengesTab: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           {visibleChallenges.map((challenge) => {
-            const summary = getChallengeSummary(challenge, todayKey);
+            const summary = getChallengeSummary(challenge, todayKey, state.vacation_periods);
             const endDateKey = addDaysToDateKey(challenge.startDate, summary.totalDays - 1);
             const streak = computeChallengeStreak(summary.days);
             const pMeta = getResolvedPillarMeta(challenge.pillarId, state.settings.customPillars);
@@ -362,6 +370,12 @@ export const ChallengesTab: React.FC = () => {
                         <Flame className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
                         <span>{streak}d streak</span>
                       </span>
+                      {summary.isPausedToday && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-sans text-[10px] font-medium text-[var(--text-muted)] shrink-0">
+                          <PauseCircle className="h-3 w-3 shrink-0" />
+                          <span>Streak congelado</span>
+                        </span>
+                      )}
                     </div>
 
                     {summary.isInCycle && challenge.status !== 'archived' && (
@@ -428,11 +442,13 @@ export const ChallengesTab: React.FC = () => {
                           title={`Dia ${cell.dayNumber} (${formatDateKeyShortPT(cell.dateKey)})${
                             cell.isCompleted
                               ? ' — Concluído'
-                              : cell.isToday
-                                ? ' — Hoje'
-                                : cell.isFuture
-                                  ? ' — Futuro'
-                                  : ' — Pendente'
+                              : cell.isFrozen
+                                ? ' — Em pausa (streak congelado)'
+                                : cell.isToday
+                                  ? ' — Hoje'
+                                  : cell.isFuture
+                                    ? ' — Futuro'
+                                    : ' — Pendente'
                           }`}
                           style={
                             cell.isCompleted
@@ -448,7 +464,9 @@ export const ChallengesTab: React.FC = () => {
                               ? ''
                               : cell.isFuture
                                 ? 'hatch-cell border-[var(--card-border)] text-[var(--text-muted)] opacity-50 cursor-not-allowed'
-                                : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]'
+                                : cell.isFrozen
+                                  ? 'border-dashed border-[var(--card-hover)] bg-[var(--accent-tint)]/30 text-[var(--text-muted)] hover:border-[var(--accent)]'
+                                  : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]'
                           } ${
                             cell.isToday && !cell.isCompleted
                               ? 'ring-1 ring-[var(--accent)]'
@@ -511,7 +529,7 @@ export const ChallengesTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -519,7 +537,7 @@ export const ChallengesTab: React.FC = () => {
               type="submit"
               form="challenge-edit-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all shrink-0 cursor-pointer"
             >
               {editingChallenge ? 'Salvar Alterações' : 'Iniciar Desafio'}
             </button>
@@ -554,10 +572,10 @@ export const ChallengesTab: React.FC = () => {
                       setCustomDurationMode(false);
                       setFormDuration(days);
                     }}
-                    className={`h-9 rounded-lg border font-mono text-xs font-medium tabular-nums transition-colors ${
+                    className={`min-h-[40px] rounded-xl border font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                        : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
+                        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                        : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:text-foreground hover:border-[var(--card-hover)]'
                     }`}
                   >
                     {days}d
@@ -567,10 +585,10 @@ export const ChallengesTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCustomDurationMode(true)}
-                className={`h-9 rounded-lg border text-xs font-medium transition-colors ${
+                className={`min-h-[40px] rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                   customDurationMode
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                    : 'bg-[var(--card)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
+                    ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                    : 'bg-[var(--bg-surface)] text-muted-foreground border-[var(--card-border)] dark:border-white/10 hover:text-foreground hover:border-[var(--card-hover)]'
                 }`}
               >
                 Outro
@@ -615,16 +633,16 @@ export const ChallengesTab: React.FC = () => {
           {editingChallenge && (
             <div>
               <FieldLabel>Status do ciclo</FieldLabel>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
                 {(['active', 'completed', 'archived'] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
                     onClick={() => setFormStatus(st)}
-                    className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                    className={`rounded-lg py-1.5 min-h-[36px] text-xs font-medium transition-colors cursor-pointer ${
                       formStatus === st
-                        ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs font-semibold'
+                        : 'text-muted-foreground hover:text-foreground border border-transparent'
                     }`}
                   >
                     {STATUS_LABELS[st]}

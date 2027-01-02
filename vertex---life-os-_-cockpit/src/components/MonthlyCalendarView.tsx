@@ -15,6 +15,7 @@ import {
   CalendarDays,
   CalendarClock,
   Lock,
+  PauseCircle,
   Cake,
   Plane,
   Sparkles,
@@ -33,10 +34,13 @@ import {
   PillarId,
   TRIP_STATUS_LABELS,
   Task,
+  TimeBlock,
   Trip,
+  VacationPeriod,
   WEEK_DAYS_MON_FIRST,
   WeekStartDay,
   YearMilestone,
+  formatDateKeyBR,
   formatDateKeyLongPT,
   formatDateKeyShortPT,
   formatDuration,
@@ -44,8 +48,10 @@ import {
   formatSafeUrl,
   getHolidaysOnDate,
   getMonthDayFromFlexibleDate,
+  getResolvedPillarMeta,
   getTaskOccurrencesOnDate,
   getTodayDateKey,
+  isDateInPause,
   isHabitScheduledOnDay,
   isHomeMaintenanceCompleted,
   isTaskCompletedOnDate,
@@ -77,6 +83,7 @@ interface MonthlyCalendarViewProps {
   sidebarCols?: '4' | '5';
   onScheduleOnDate: (dateKey: string) => void;
   onEditTask: (task: Task) => void;
+  onEditTimeBlock?: (block: TimeBlock) => void;
 }
 
 const SURFACE_CARD =
@@ -134,6 +141,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
   sidebarCols = '5',
   onScheduleOnDate,
   onEditTask,
+  onEditTimeBlock,
 }) => {
   const {
     state,
@@ -143,6 +151,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
     navigateTo,
     setIcsExportOpen,
     setHolidaysManagerOpen,
+    openVacationModal,
   } = usePlanner();
 
   const todayKey = getTodayDateKey();
@@ -268,6 +277,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
       string,
       {
         holidays: Holiday[];
+        vacationPause: VacationPeriod | null;
         occurrences: ReturnType<typeof getTaskOccurrencesOnDate>;
         goals: Goal[];
         milestones: YearMilestone[];
@@ -281,7 +291,12 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
 
     for (const cell of cells) {
       const holidays = getHolidaysOnDate(state.holidays, cell.dateKey);
-      const rawOccurrences = getTaskOccurrencesOnDate(state.tasks, cell.dateKey);
+      const vacationPause = isDateInPause(cell.dateKey, state.vacation_periods);
+      const rawOccurrences = getTaskOccurrencesOnDate(
+        state.tasks,
+        cell.dateKey,
+        state.vacation_periods
+      );
       const filteredOccurrences = rawOccurrences.filter(({ task }) => {
         if (itemFilter === 'tasks') return task.itemType !== 'event';
         if (itemFilter === 'events') return task.itemType === 'event';
@@ -304,6 +319,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
       ];
       map.set(cell.dateKey, {
         holidays,
+        vacationPause,
         occurrences,
         goals,
         milestones,
@@ -325,6 +341,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
     cells,
     itemFilter,
     state.holidays,
+    state.vacation_periods,
     state.tasks,
     goalsByDate,
     yearMilestonesByDate,
@@ -334,7 +351,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
   ]);
 
   const selectedOccurrences = useMemo(() => {
-    const raw = getTaskOccurrencesOnDate(state.tasks, selectedDateKey);
+    const raw = getTaskOccurrencesOnDate(state.tasks, selectedDateKey, state.vacation_periods);
     const filtered =
       itemFilter === 'tasks'
         ? raw.filter((o) => o.task.itemType !== 'event')
@@ -342,7 +359,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
           ? raw.filter((o) => o.task.itemType === 'event')
           : raw;
     return sortTaskOccurrencesByTime(filtered);
-  }, [state.tasks, selectedDateKey, itemFilter]);
+  }, [state.tasks, state.vacation_periods, selectedDateKey, itemFilter]);
   const selectedGoals = useMemo(
     () => (itemFilter === 'all' ? (goalsByDate.get(selectedDateKey) ?? []) : []),
     [itemFilter, goalsByDate, selectedDateKey]
@@ -390,6 +407,11 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
     [state.holidays, selectedDateKey]
   );
 
+  const selectedVacationPause = useMemo(
+    () => isDateInPause(selectedDateKey, state.vacation_periods),
+    [selectedDateKey, state.vacation_periods]
+  );
+
   const fixedBlocks = useMemo(
     () =>
       itemFilter === 'all'
@@ -397,7 +419,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             .filter(
               (b) =>
                 b.type === 'fixed' &&
-                isTimeBlockActiveOnDate(b, selectedDateKey, state.holidays)
+                isTimeBlockActiveOnDate(b, selectedDateKey, state.holidays, state.vacation_periods)
             )
             .sort((a, b) => {
               const aMin = parseTimeToMinutes(a.startTime) ?? 1440;
@@ -406,7 +428,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
               return a.order - b.order;
             })
         : [],
-    [itemFilter, state.timeBlocks, state.holidays, selectedDateKey]
+    [itemFilter, state.timeBlocks, state.holidays, state.vacation_periods, selectedDateKey]
   );
 
   const holidaySuspendedFixedBlocks = useMemo(
@@ -484,7 +506,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             : sidebarCols === '4'
               ? 'lg:col-span-8 w-full min-w-0'
               : 'lg:col-span-7 w-full min-w-0'
-        } ${SURFACE_CARD} p-4 sm:p-5`}
+        } ${SURFACE_CARD} p-4 sm:p-5 max-w-full overflow-hidden`}
       >
         {/* Month Navigation Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -539,8 +561,10 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
           </div>
         </div>
 
-        {/* 7-Column Weekday Header */}
-        <div className="grid grid-cols-7 gap-1 mb-1.5">
+        <div className="w-full overflow-x-auto touch-scroll-x pb-2">
+          <div className="min-w-[320px]">
+            {/* 7-Column Weekday Header */}
+            <div className="grid grid-cols-7 gap-1 mb-1.5">
           {weekdayHeaders.map((d) => (
             <div
               key={d.id}
@@ -638,25 +662,31 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             ];
             const cellHolidays = meta?.holidays ?? [];
             const hasHoliday = cellHolidays.length > 0;
-            const desktopPreviews = previewItems.slice(0, hasHoliday ? 1 : 2);
-            const desktopExtra = Math.max(0, previewItems.length - (hasHoliday ? 1 : 2));
+            const cellPause = meta?.vacationPause ?? null;
+            const hasPause = Boolean(cellPause);
+            const maxPreviews = hasHoliday || hasPause ? 1 : 2;
+            const desktopPreviews = previewItems.slice(0, maxPreviews);
+            const desktopExtra = Math.max(0, previewItems.length - maxPreviews);
 
             return (
               <button
                 key={cell.dateKey}
                 type="button"
                 onClick={() => handleSelectCell(cell)}
+                title={cellPause ? `Modo Pausa: ${cellPause.title}` : undefined}
                 className={`relative flex flex-col items-stretch rounded-xl border p-1.5 sm:p-2 min-h-[60px] md:min-h-[88px] h-auto text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   isSelected
                     ? 'border-[var(--accent)] bg-[var(--accent-tint)] ring-1 ring-[var(--accent)]/35'
                     : hasHoliday && cell.inCurrentMonth
                       ? 'border-[var(--coral)]/40 bg-[var(--coral)]/[0.06] hover:bg-[var(--coral)]/[0.11]'
-                      : cell.inCurrentMonth
-                        ? 'border-[var(--card-border)] bg-[var(--bg-surface)]/55 hover:border-[var(--card-hover)]'
-                        : 'border-transparent bg-transparent opacity-35 hover:opacity-70'
+                      : hasPause && cell.inCurrentMonth
+                        ? 'border-[var(--card-hover)] bg-[var(--accent-tint)]/30 hover:bg-[var(--accent-tint)]/45'
+                        : cell.inCurrentMonth
+                          ? 'border-[var(--card-border)] bg-[var(--bg-surface)]/55 hover:border-[var(--card-hover)]'
+                          : 'border-transparent bg-transparent opacity-35 hover:opacity-70'
                 }`}
               >
-                {/* Top row: Day number + optional Goal / Lifestyle / Holiday markers */}
+                {/* Top row: Day number + optional Goal / Lifestyle / Holiday / Pause markers */}
                 <div className="flex items-center justify-between gap-0.5">
                   <span
                     className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-mono font-semibold tabular-nums shrink-0 ${
@@ -673,6 +703,14 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                   </span>
 
                   <div className="flex items-center gap-0.5 shrink-0">
+                    {hasPause && cellPause && (
+                      <span
+                        title={`Pausa: ${cellPause.title}`}
+                        className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-md bg-[var(--bg-surface)] border border-[var(--card-border)] text-[var(--text-muted)]"
+                      >
+                        <PauseCircle className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                      </span>
+                    )}
                     {hasHoliday && (
                       <span
                         title={`Feriado: ${cellHolidays.map((h) => h.name).join(' · ')}`}
@@ -734,8 +772,16 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                   )}
                 </div>
 
-                {/* Desktop (>= md): Holiday badge + zero-truncate compact preview */}
+                {/* Desktop (>= md): Holiday / Pause badge + zero-truncate compact preview */}
                 <div className="hidden md:flex flex-col gap-1 mt-1.5 min-w-0">
+                  {hasPause && cellPause && (
+                    <div
+                      title={`Modo Pausa: ${cellPause.title}`}
+                      className="rounded px-1.5 py-0.5 border border-[var(--card-border)] bg-[var(--bg-surface)]/85 text-[9.5px] font-medium leading-snug text-[var(--text-muted)] truncate"
+                    >
+                      {cellPause.title}
+                    </div>
+                  )}
                   {hasHoliday && (
                     <div
                       title={`Feriado: ${cellHolidays.map((h) => h.name).join(' · ')}`}
@@ -775,6 +821,8 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
               </button>
             );
           })}
+            </div>
+          </div>
         </div>
 
         {/* Subtle Legend Footer */}
@@ -801,6 +849,10 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
               Casa
             </span>
             <span className="inline-flex items-center gap-1">
+              <PauseCircle className="h-3 w-3 text-[var(--text-muted)]" />
+              Pausas
+            </span>
+            <span className="inline-flex items-center gap-1">
               <Repeat className="h-3 w-3 text-[var(--accent)]" />
               Recorrências
             </span>
@@ -817,16 +869,16 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             : sidebarCols === '4'
               ? 'lg:col-span-4 w-full min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto'
               : 'lg:col-span-5 w-full min-w-0'
-        } ${SURFACE_CARD} p-4 sm:p-5 space-y-4`}
+        } ${SURFACE_CARD} p-4 sm:p-5 space-y-4 max-w-full overflow-hidden`}
       >
         <div className="space-y-3 pb-3 border-b border-[var(--card-border)]">
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-semibold tracking-tight text-[var(--text-main)]">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 Agenda de {formatDateKeyLongPT(selectedDateKey)}
               </h3>
               {isSelectedToday && (
-                <span className="rounded-md bg-[var(--accent-tint)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                <span className="rounded-md bg-[var(--accent-tint)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)] shrink-0 whitespace-nowrap">
                   Hoje
                 </span>
               )}
@@ -869,9 +921,49 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
           </div>
         </div>
 
+        {/* 0A. Active Vacation / Pause Period on Selected Date */}
+        {selectedVacationPause && (
+          <div className="rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/80 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-2.5">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <PauseCircle className="h-4 w-4 text-[var(--text-muted)] shrink-0 self-start mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
+                  Modo Pausa: {selectedVacationPause.title}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug whitespace-normal break-words">
+                  {formatDateKeyBR(selectedVacationPause.startDate)} a{' '}
+                  {formatDateKeyBR(selectedVacationPause.endDate)}
+                  {[
+                    selectedVacationPause.pauseFixedBlocks ? 'blocos fixos pausados' : null,
+                    selectedVacationPause.pauseRecurringTasks ? 'recorrentes pausadas' : null,
+                    selectedVacationPause.freezeStreaks ? 'streaks congelados' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                    ? ` · ${[
+                        selectedVacationPause.pauseFixedBlocks ? 'blocos fixos pausados' : null,
+                        selectedVacationPause.pauseRecurringTasks ? 'recorrentes pausadas' : null,
+                        selectedVacationPause.freezeStreaks ? 'streaks congelados' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}`
+                    : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => openVacationModal(selectedVacationPause)}
+              className="text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] underline underline-offset-2 shrink-0 self-start whitespace-nowrap"
+            >
+              Ajustar
+            </button>
+          </div>
+        )}
+
         {/* 0. Active Holidays on Selected Date */}
         {selectedHolidays.length > 0 && (
-          <div className="rounded-xl border border-[var(--coral)]/35 bg-[var(--coral)]/[0.08] px-3.5 py-2.5 flex items-start justify-between gap-2.5">
+          <div className="rounded-xl border border-[var(--coral)]/35 bg-[var(--coral)]/[0.08] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-2.5">
             <div className="flex items-start gap-2 min-w-0 flex-1">
               <Sparkles className="h-4 w-4 text-[var(--coral)] shrink-0 self-start mt-0.5" />
               <div className="min-w-0 flex-1">
@@ -879,7 +971,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                   Feriado: {selectedHolidays.map((h) => h.name).join(' • ')}
                 </p>
                 {selectedHolidays.some((h) => h.hideFixedBlocks !== false) && (
-                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug whitespace-normal break-words">
                     Blocos fixos marcados para pular feriados foram suspensos neste dia.
                   </p>
                 )}
@@ -888,7 +980,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             <button
               type="button"
               onClick={() => setHolidaysManagerOpen(true)}
-              className="text-[11px] font-semibold text-[var(--coral)] hover:underline shrink-0 self-start"
+              className="text-[11px] font-semibold text-[var(--coral)] hover:underline shrink-0 self-start whitespace-nowrap"
             >
               Gerenciar
             </button>
@@ -912,8 +1004,10 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                   <Flag className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground leading-snug">{ms.title}</p>
-                  <div className="mt-1 flex items-center gap-2">
+                  <p className="text-sm font-medium text-foreground whitespace-normal break-words leading-snug">
+                    {ms.title}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <PillarBadge pillar={ms.pillarId} compact />
                     <span className="text-[11px] font-medium text-muted-foreground">
                       Marco em Seu Ano
@@ -927,14 +1021,16 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                 key={goal.id}
                 type="button"
                 onClick={() => navigateTo('goals')}
-                className="w-full flex items-center gap-3 rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3 text-left hover:border-amber-500 transition-colors"
+                className="w-full flex items-start gap-3 rounded-lg border border-amber-500/35 bg-amber-500/[0.06] p-3 text-left hover:border-amber-500 transition-colors"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
                   <Flag className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground leading-snug">{goal.title}</p>
-                  <div className="mt-1 flex items-center gap-2">
+                  <p className="text-sm font-medium text-foreground whitespace-normal break-words leading-snug">
+                    {goal.title}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <PillarBadge pillar={goal.pillarId} compact />
                     <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
                       {goal.quarter === 'YEAR' ? `Anual ${goal.year}` : `${goal.quarter} ${goal.year}`}
@@ -1201,20 +1297,50 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                     ? 'Blocos Fixos de Hoje'
                     : `Blocos Fixos (${DAYS_OF_WEEK[selectedDow].full})`}
                 </span>
-                <div className="divide-y divide-[var(--card-border)] rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/45">
-                  {fixedBlocks.map((b) => (
-                    <div
-                      key={b.id}
-                      className="flex items-start justify-between gap-2 px-3 py-2 text-xs"
-                    >
-                      <span className="font-medium text-[var(--text-main)] whitespace-normal break-words leading-snug min-w-0 flex-1">
-                        {b.title}
-                      </span>
-                      <span className="text-[11px] font-mono font-medium text-[var(--text-muted)] tabular-nums shrink-0 self-start">
-                        {b.startTime}–{b.endTime}
-                      </span>
-                    </div>
-                  ))}
+                <div className="divide-y divide-[var(--card-border)] rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/45 overflow-hidden">
+                  {fixedBlocks.map((b) => {
+                    const pillarMeta = getResolvedPillarMeta(
+                      b.pillar,
+                      state.settings.customPillars
+                    );
+                    const rowContent = (
+                      <>
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0 mt-1"
+                          style={{ backgroundColor: pillarMeta.hex }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-[var(--text-main)] group-hover:text-[var(--accent)] transition-colors whitespace-normal break-words leading-snug min-w-0 flex-1">
+                          {b.title}
+                        </span>
+                        <span className="text-[11px] font-mono font-medium text-[var(--text-muted)] tabular-nums whitespace-nowrap shrink-0 self-start">
+                          {b.startTime}–{b.endTime}
+                        </span>
+                      </>
+                    );
+
+                    if (onEditTimeBlock) {
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => onEditTimeBlock(b)}
+                          className="group w-full flex items-start justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--bg-surface)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]/45"
+                        >
+                          {rowContent}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={b.id}
+                        className="flex items-start justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        {rowContent}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

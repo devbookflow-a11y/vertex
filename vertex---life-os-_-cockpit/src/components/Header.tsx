@@ -180,7 +180,7 @@ export const Header: React.FC<HeaderProps> = ({ isSidebarCollapsed = false }) =>
             onClick={() => setCommandPaletteOpen(true)}
             aria-label="Abrir busca global e comandos"
             title="Busca Global & Comandos (⌘K)"
-            className="inline-flex h-9 w-9 md:w-auto items-center justify-center md:gap-2 rounded-full md:rounded-xl border border-[var(--card-border)] bg-[var(--card)] md:px-2.5 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors shrink-0 cursor-pointer"
+            className="inline-flex h-10 w-10 md:h-9 md:w-auto items-center justify-center md:gap-2 rounded-full md:rounded-xl border border-[var(--card-border)] bg-[var(--card)] md:px-2.5 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors shrink-0 cursor-pointer"
           >
             <Search className="h-4 w-4 md:h-3.5 md:w-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden md:inline text-xs font-medium">Buscar</span>
@@ -261,7 +261,7 @@ export const Header: React.FC<HeaderProps> = ({ isSidebarCollapsed = false }) =>
             onClick={() => navigateTo('profile')}
             aria-label={`Meu Perfil — ${profile.name || 'Usuário Vertex'}`}
             title={`${profile.name || 'Usuário Vertex'} · Meu Perfil`}
-            className={`flex h-9 w-9 items-center justify-center rounded-full border p-0.5 transition-all shrink-0 cursor-pointer ${
+            className={`flex h-10 w-10 md:h-9 md:w-9 items-center justify-center rounded-full border p-0.5 transition-all shrink-0 cursor-pointer ${
               activeTab === 'profile'
                 ? 'border-[var(--accent)] ring-2 ring-[var(--accent-tint)]'
                 : 'border-[var(--card-border)] bg-[var(--card)] hover:border-[var(--card-hover)]'

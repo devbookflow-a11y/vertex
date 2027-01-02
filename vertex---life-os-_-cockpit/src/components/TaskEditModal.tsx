@@ -47,8 +47,11 @@ import {
   DurationSelector,
   FieldLabel,
   ImpactEffortSelector,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   PillarSelector,
   TactileInput,
+  TactileSelect,
   TwoStepDeleteButton,
 } from './ui/TactileFormControls';
 
@@ -475,7 +478,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+            className={`flex-1 sm:flex-none shrink-0 ${MODAL_SECONDARY_BTN_CLASS}`}
           >
             Cancelar
           </button>
@@ -483,7 +486,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
             type="submit"
             form="task-edit-form"
             disabled={!title.trim()}
-            className="flex-1 sm:flex-none rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.99] disabled:opacity-40 transition-all duration-150 shrink-0"
+            className={`flex-1 sm:flex-none shrink-0 ${MODAL_PRIMARY_BTN_CLASS}`}
           >
             {task ? 'Salvar Alterações' : isEvent ? 'Criar Evento' : 'Criar Tarefa'}
           </button>
@@ -494,7 +497,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
         {/* Tipo: Tarefa vs Evento */}
         <div>
           <FieldLabel>Tipo de item</FieldLabel>
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 border border-border/60">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
             {([
               { id: 'task' as const, label: 'Tarefa', icon: CheckSquare },
               { id: 'event' as const, label: 'Evento', icon: Calendar },
@@ -506,10 +509,10 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setItemType(opt.id)}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all duration-150 ${
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 min-h-[38px] text-xs font-semibold transition-all duration-150 cursor-pointer ${
                     active
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground border border-transparent'
                   }`}
                 >
                   <Icon className={`h-3.5 w-3.5 ${active ? 'text-primary' : ''}`} />
@@ -730,7 +733,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
           <FieldLabel
             rightSlot={
               recurrenceSummaryPreview ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-[#8057E3]/15 px-2 py-0.5 text-[10px] font-semibold text-[#8057E3] dark:text-[#C4B0F7]">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-semibold text-primary">
                   ↻ {recurrenceSummaryPreview}
                 </span>
               ) : undefined
@@ -741,16 +744,16 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
               Recorrência
             </span>
           </FieldLabel>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
             {RECURRENCE_OPTIONS.map((opt) => (
               <button
                 key={opt}
                 type="button"
                 onClick={() => handleRecurrenceChange(opt)}
-                className={`rounded-md py-1.5 px-1.5 text-xs font-medium transition-all duration-150 truncate ${
+                className={`rounded-lg py-1.5 px-1.5 min-h-[36px] text-xs font-medium transition-all duration-150 truncate cursor-pointer ${
                   recurrence === opt
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground border border-transparent'
                 }`}
               >
                 {RECURRENCE_LABELS[opt]}
@@ -759,9 +762,9 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
           </div>
 
           {recurrence === 'custom' && (
-            <div className="rounded-xl border border-border dark:border-white/10 bg-secondary/45 dark:bg-[#16161F] p-3.5 space-y-3.5 animate-fade-in">
+            <div className="rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)]/70 p-3.5 space-y-3.5 animate-fade-in">
               {/* 3 Compact Custom Recurrence Mode Tabs */}
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted/80 dark:bg-black/35 p-1 border border-border/50 dark:border-white/[0.07]">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-card/70 p-1 border border-[var(--card-border)] dark:border-white/10">
                 {CUSTOM_MODE_OPTIONS.map((opt) => {
                   const active = customMode === opt.id;
                   return (
@@ -769,9 +772,9 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setCustomMode(opt.id)}
-                      className={`rounded-md py-1.5 px-1.5 text-[11px] font-semibold transition-all duration-150 leading-tight ${
+                      className={`rounded-lg py-1.5 px-1.5 min-h-[34px] text-[11px] font-semibold transition-all duration-150 leading-tight cursor-pointer ${
                         active
-                          ? 'bg-[#8057E3] text-white shadow-xs'
+                          ? 'bg-primary text-primary-foreground shadow-xs'
                           : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -786,7 +789,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-foreground">
                     <span className="text-muted-foreground">Repetir a cada</span>
-                    <input
+                    <TactileInput
                       type="number"
                       min={1}
                       max={365}
@@ -798,7 +801,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                         );
                       }}
                       aria-label="Intervalo em dias"
-                      className="w-16 h-9 rounded-lg border border-input dark:border-white/15 bg-card dark:bg-[#111116] px-2.5 text-center text-sm font-semibold text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-[#8057E3]/45"
+                      className="!w-20 text-center font-semibold tabular-nums bg-card"
                     />
                     <span className="text-muted-foreground">
                       {customInterval === 1 ? 'dia' : 'dias'}
@@ -813,10 +816,10 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                           key={preset.value}
                           type="button"
                           onClick={() => setCustomInterval(preset.value)}
-                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                             active
-                              ? 'border-[#8057E3] bg-[#8057E3]/20 text-[#8057E3] dark:text-[#C4B0F7]'
-                              : 'border-border dark:border-white/10 bg-card/70 dark:bg-white/[0.03] text-muted-foreground hover:text-foreground hover:border-[#8057E3]/45'
+                              ? 'border-[var(--accent)]/60 bg-[var(--primary-soft)] text-primary'
+                              : 'border-[var(--card-border)] bg-card text-muted-foreground hover:text-foreground hover:border-[var(--card-hover)]'
                           }`}
                         >
                           {preset.label}
@@ -841,10 +844,10 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                           aria-pressed={active}
                           aria-label={d.full}
                           title={d.full}
-                          className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border text-xs font-semibold transition-all duration-150 ${
+                          className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border text-xs font-semibold transition-all duration-150 cursor-pointer ${
                             active
-                              ? 'border-[#8057E3] bg-[#8057E3] text-white shadow-xs scale-[1.03]'
-                              : 'border-border dark:border-white/15 bg-card dark:bg-[#111116] text-muted-foreground hover:border-[#8057E3]/50 hover:text-foreground'
+                              ? 'border-primary bg-primary text-primary-foreground shadow-xs scale-[1.03]'
+                              : 'border-[var(--card-border)] bg-card text-muted-foreground hover:border-[var(--card-hover)] hover:text-foreground'
                           }`}
                         >
                           {d.letter}
@@ -861,10 +864,10 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                           key={preset.label}
                           type="button"
                           onClick={() => setCustomWeekdays([...preset.days])}
-                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                             active
-                              ? 'border-[#8057E3] bg-[#8057E3]/20 text-[#8057E3] dark:text-[#C4B0F7]'
-                              : 'border-border dark:border-white/10 bg-card/70 dark:bg-white/[0.03] text-muted-foreground hover:text-foreground hover:border-[#8057E3]/45'
+                              ? 'border-[var(--accent)]/60 bg-[var(--primary-soft)] text-primary'
+                              : 'border-[var(--card-border)] bg-card text-muted-foreground hover:text-foreground hover:border-[var(--card-hover)]'
                           }`}
                         >
                           {preset.label}
@@ -878,80 +881,70 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
               {/* Mode 3: No mês (Ordinal) */}
               {customMode === 'monthly_nth_weekday' && (
                 <div className="space-y-2.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label
-                        htmlFor="custom-nth-week-select"
-                        className="block text-[11px] font-medium text-muted-foreground mb-1"
-                      >
-                        Posição no mês
-                      </label>
-                      <select
+                      <FieldLabel htmlFor="custom-nth-week-select">Posição no mês</FieldLabel>
+                      <TactileSelect
                         id="custom-nth-week-select"
                         value={customNthWeek}
                         onChange={(e) =>
                           setCustomNthWeek(Number(e.target.value) as MonthlyNthWeek)
                         }
-                        className="w-full h-9 rounded-lg border border-input dark:border-white/15 bg-card dark:bg-[#111116] px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-[#8057E3]/45"
+                        className="bg-card"
                       >
                         {NTH_WEEK_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </TactileSelect>
                     </div>
 
                     <div>
-                      <label
-                        htmlFor="custom-monthly-weekday-select"
-                        className="block text-[11px] font-medium text-muted-foreground mb-1"
-                      >
-                        Dia da semana
-                      </label>
-                      <select
+                      <FieldLabel htmlFor="custom-monthly-weekday-select">Dia da semana</FieldLabel>
+                      <TactileSelect
                         id="custom-monthly-weekday-select"
                         value={customMonthlyWeekday}
                         onChange={(e) => setCustomMonthlyWeekday(Number(e.target.value))}
-                        className="w-full h-9 rounded-lg border border-input dark:border-white/15 bg-card dark:bg-[#111116] px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-[#8057E3]/45"
+                        className="bg-card"
                       >
                         {WEEKDAY_SELECT_LABELS.map((opt) => (
                           <option key={opt.id} value={opt.id}>
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </TactileSelect>
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-[#8057E3] dark:text-[#C4B0F7] font-medium">
+                  <p className="text-[11px] text-primary font-medium">
                     Ex.: {formatMonthlyOrdinalExample(customNthWeek, customMonthlyWeekday)}
                   </p>
                 </div>
               )}
 
               {/* Optional End Date */}
-              <div className="pt-2.5 border-t border-border/60 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-2.5 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="custom-recurrence-end-date"
-                  className="text-[11px] font-medium text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Encerrar em (opcional)
                 </label>
                 <div className="flex items-center gap-1.5">
-                  <input
+                  <TactileInput
                     id="custom-recurrence-end-date"
                     type="date"
                     min={dueDate || undefined}
                     value={customEndDate}
                     onChange={(e) => setCustomEndDate(e.target.value)}
-                    className="h-8 rounded-lg border border-input dark:border-white/15 bg-card dark:bg-[#111116] px-2 text-xs text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-[#8057E3]/45"
+                    className="!w-auto min-h-[38px] py-1.5 px-2.5 text-xs tabular-nums bg-card"
                   />
                   {customEndDate && (
                     <button
                       type="button"
                       onClick={() => setCustomEndDate('')}
-                      className="rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors"
+                      className="rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
                     >
                       Limpar
                     </button>
@@ -972,14 +965,14 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
         {!task && !isEvent && (
           <div>
             <FieldLabel>Destino imediato</FieldLabel>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 border border-border/60">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
               <button
                 type="button"
                 onClick={() => setSendToTop3(false)}
-                className={`rounded-md py-1.5 px-3 text-xs font-medium transition-all duration-150 ${
+                className={`rounded-lg py-2 px-3 min-h-[38px] text-xs font-medium transition-all duration-150 cursor-pointer ${
                   !sendToTop3
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground border border-transparent'
                 }`}
               >
                 Agendar na Semana / Mês
@@ -988,7 +981,7 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({
                 type="button"
                 disabled={top3Full}
                 onClick={() => setSendToTop3(true)}
-                className={`rounded-md py-1.5 px-3 text-xs font-medium transition-all duration-150 disabled:opacity-45 ${
+                className={`rounded-lg py-2 px-3 min-h-[38px] text-xs font-medium transition-all duration-150 disabled:opacity-45 cursor-pointer ${
                   sendToTop3
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'

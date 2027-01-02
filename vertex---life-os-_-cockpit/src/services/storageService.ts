@@ -20,6 +20,10 @@ import {
   createSeedYearReflections,
 } from '../data/seedData';
 import {
+  ActivityGoalPeriod,
+  ActivityLog,
+  ActivityTracker,
+  ActivityTrackerPillar,
   AppSettings,
   COLOR_THEMES,
   Challenge,
@@ -34,6 +38,8 @@ import {
   EcosystemApp,
   EcosystemCategory,
   FocusDurationDefault,
+  FocusSessionLog,
+  FocusTimerMode,
   Goal,
   GoalMilestone,
   GoalQuarter,
@@ -74,6 +80,8 @@ import {
   TripStatus,
   UiDensity,
   UserProfile,
+  VacationPeriod,
+  VacationPeriodType,
   WHEEL_OF_LIFE_AREAS,
   WeekStartDay,
   WheelOfLifePeriodKey,
@@ -452,6 +460,38 @@ function convertLegacyRoutinesToHabits(routines: Routine[]): Habit[] {
       createdAt: now,
     };
   });
+}
+
+function sanitizeVacationPeriods(raw: unknown): VacationPeriod[] {
+  if (!Array.isArray(raw)) return [];
+  const now = new Date().toISOString();
+  const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+  return raw
+    .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === 'object'))
+    .map((v, idx) => {
+      const rawStart =
+        typeof v.startDate === 'string' && isoDateRe.test(v.startDate) ? v.startDate : '';
+      const rawEnd =
+        typeof v.endDate === 'string' && isoDateRe.test(v.endDate) ? v.endDate : rawStart;
+      const startDate = rawStart && rawEnd && rawStart > rawEnd ? rawEnd : rawStart;
+      const endDate = rawStart && rawEnd && rawStart > rawEnd ? rawStart : rawEnd;
+      const type: VacationPeriodType = v.type === 'parcial' ? 'parcial' : 'total';
+      return {
+        id: typeof v.id === 'string' && v.id ? v.id : `vac_migrated_${idx}`,
+        title: typeof v.title === 'string' && v.title.trim() ? v.title.trim() : 'Pausa / Férias',
+        startDate,
+        endDate,
+        type,
+        pauseFixedBlocks: typeof v.pauseFixedBlocks === 'boolean' ? v.pauseFixedBlocks : true,
+        pauseRecurringTasks:
+          typeof v.pauseRecurringTasks === 'boolean' ? v.pauseRecurringTasks : true,
+        freezeStreaks: typeof v.freezeStreaks === 'boolean' ? v.freezeStreaks : true,
+        hideBurnoutAlerts: typeof v.hideBurnoutAlerts === 'boolean' ? v.hideBurnoutAlerts : true,
+        createdAt: typeof v.createdAt === 'string' && v.createdAt ? v.createdAt : now,
+        updatedAt: typeof v.updatedAt === 'string' && v.updatedAt ? v.updatedAt : now,
+      };
+    })
+    .filter((v) => v.startDate.length === 10 && v.endDate.length === 10);
 }
 
 function sanitizeHabits(raw: unknown): Habit[] {
@@ -1206,6 +1246,191 @@ function sanitizeWheelOfLifeSnapshots(raw: unknown): WheelOfLifeSnapshot[] {
   return out;
 }
 
+const VALID_ACTIVITY_PILLARS: ActivityTrackerPillar[] = [
+  'Produtividade',
+  'Visão',
+  'Autocuidado',
+  'Estilo de Vida',
+];
+const VALID_ACTIVITY_GOAL_PERIODS: ActivityGoalPeriod[] = ['week', 'month', 'year'];
+
+function sanitizeActivityTrackers(raw: unknown): ActivityTracker[] {
+  if (!Array.isArray(raw)) return [];
+  const nowIso = new Date().toISOString();
+  const seen = new Set<string>();
+  const out: ActivityTracker[] = [];
+
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<ActivityTracker>;
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    if (!title) continue;
+
+    const id =
+      typeof obj.id === 'string' && obj.id.trim() && !seen.has(obj.id.trim())
+        ? obj.id.trim()
+        : `act_${i}_${Date.now()}`;
+    seen.add(id);
+
+    const pillar: ActivityTrackerPillar = VALID_ACTIVITY_PILLARS.includes(
+      obj.pillar as ActivityTrackerPillar
+    )
+      ? (obj.pillar as ActivityTrackerPillar)
+      : 'Estilo de Vida';
+
+    const icon =
+      typeof obj.icon === 'string' && obj.icon.trim() ? obj.icon.trim() : 'sparkles';
+
+    const rawGoalCount = obj.goalCount;
+    const goalCount =
+      typeof rawGoalCount === 'number' && Number.isFinite(rawGoalCount) && rawGoalCount >= 1
+        ? Math.min(9999, Math.round(rawGoalCount))
+        : null;
+
+    const goalPeriod: ActivityGoalPeriod | null =
+      goalCount !== null &&
+      VALID_ACTIVITY_GOAL_PERIODS.includes(obj.goalPeriod as ActivityGoalPeriod)
+        ? (obj.goalPeriod as ActivityGoalPeriod)
+        : null;
+
+    out.push({
+      id,
+      title,
+      pillar,
+      icon,
+      goalCount: goalPeriod ? goalCount : null,
+      goalPeriod,
+      archived: Boolean(obj.archived),
+      createdAt:
+        typeof obj.createdAt === 'string' && obj.createdAt.trim() ? obj.createdAt : nowIso,
+    });
+  }
+
+  return out;
+}
+
+function sanitizeActivityLogs(raw: unknown, validTrackerIds?: Set<string>): ActivityLog[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: ActivityLog[] = [];
+
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<ActivityLog>;
+    const trackerId = typeof obj.trackerId === 'string' ? obj.trackerId.trim() : '';
+    if (!trackerId) continue;
+    if (validTrackerIds && validTrackerIds.size > 0 && !validTrackerIds.has(trackerId)) {
+      continue;
+    }
+
+    const rawLoggedAt = typeof obj.loggedAt === 'string' ? obj.loggedAt.trim() : '';
+    const loggedAt = /^\d{4}-\d{2}-\d{2}/.test(rawLoggedAt)
+      ? rawLoggedAt
+      : getTodayDateKey();
+
+    const id =
+      typeof obj.id === 'string' && obj.id.trim() && !seen.has(obj.id.trim())
+        ? obj.id.trim()
+        : `actlog_${i}_${Date.now()}`;
+    seen.add(id);
+
+    const rawDuration = obj.durationMinutes;
+    const durationMinutes =
+      typeof rawDuration === 'number' && Number.isFinite(rawDuration) && rawDuration > 0
+        ? Math.min(1440, Math.round(rawDuration))
+        : null;
+
+    const note =
+      typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : null;
+
+    out.push({
+      id,
+      trackerId,
+      loggedAt,
+      durationMinutes,
+      note,
+    });
+  }
+
+  return out;
+}
+
+function sanitizeFocusSessions(raw: unknown): FocusSessionLog[] {
+  if (!Array.isArray(raw)) return [];
+  const validPillars: PillarId[] = ['focus', 'school', 'dev', 'academic', 'personal'];
+  const validModes: FocusTimerMode[] = ['15', '25', '50', 'custom', 'free'];
+  const validMacroPillars = ['productivity', 'vision', 'selfcare', 'lifestyle'] as const;
+  const out: FocusSessionLog[] = [];
+  const nowIso = new Date().toISOString();
+
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<FocusSessionLog>;
+    const date =
+      typeof obj.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.date)
+        ? obj.date
+        : getTodayDateKey();
+    const mode: FocusTimerMode = validModes.includes(obj.mode as FocusTimerMode)
+      ? (obj.mode as FocusTimerMode)
+      : '25';
+    const durationSeconds =
+      typeof obj.durationSeconds === 'number' &&
+      Number.isFinite(obj.durationSeconds) &&
+      obj.durationSeconds >= 60
+        ? Math.round(obj.durationSeconds)
+        : typeof obj.durationMinutes === 'number' &&
+            Number.isFinite(obj.durationMinutes) &&
+            obj.durationMinutes >= 1
+          ? Math.round(obj.durationMinutes) * 60
+          : 0;
+    if (durationSeconds < 60) continue;
+    const durationMinutes =
+      typeof obj.durationMinutes === 'number' &&
+      Number.isFinite(obj.durationMinutes) &&
+      obj.durationMinutes >= 1
+        ? Math.round(obj.durationMinutes)
+        : Math.max(1, Math.round(durationSeconds / 60));
+    const pillarId: PillarId = validPillars.includes(obj.pillarId as PillarId)
+      ? (obj.pillarId as PillarId)
+      : 'focus';
+    const taskId =
+      typeof obj.taskId === 'string' && obj.taskId.trim() ? obj.taskId.trim() : undefined;
+    const taskTitle =
+      typeof obj.taskTitle === 'string' && obj.taskTitle.trim() ? obj.taskTitle.trim() : undefined;
+    const customTitle =
+      typeof obj.customTitle === 'string' && obj.customTitle.trim()
+        ? obj.customTitle.trim()
+        : undefined;
+    const macroPillar = validMacroPillars.includes(
+      obj.macroPillar as (typeof validMacroPillars)[number]
+    )
+      ? obj.macroPillar
+      : undefined;
+
+    out.push({
+      id: typeof obj.id === 'string' && obj.id.trim() ? obj.id : `focus_${i}_${Date.now()}`,
+      date,
+      mode,
+      durationSeconds,
+      durationMinutes,
+      ...(taskId ? { taskId } : {}),
+      ...(taskTitle ? { taskTitle } : {}),
+      ...(customTitle ? { customTitle } : {}),
+      ...(macroPillar ? { macroPillar } : {}),
+      pillarId,
+      startedAt:
+        typeof obj.startedAt === 'string' && obj.startedAt.trim() ? obj.startedAt : nowIso,
+      completedAt:
+        typeof obj.completedAt === 'string' && obj.completedAt.trim() ? obj.completedAt : nowIso,
+    });
+  }
+
+  return out;
+}
+
 function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean): PlannerState {
   const hasGoalsField = Array.isArray(parsed.goals);
   const hasHabitsField = Array.isArray(parsed.habits);
@@ -1429,6 +1654,9 @@ function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean)
     holidays: Array.isArray(parsed.holidays)
       ? sanitizeHolidays(parsed.holidays)
       : createInitialBrazilianHolidays(),
+    vacation_periods: sanitizeVacationPeriods(
+      parsed.vacation_periods ?? (parsed as Record<string, unknown>).vacationPeriods
+    ),
     routines: legacyRoutines,
     habits,
     routineFlows,
@@ -1460,6 +1688,21 @@ function migrateLegacyState(parsed: Partial<PlannerState>, isLocalLoad: boolean)
       step4NextWeekPlan: false,
     },
     dailyWellbeing: sanitizeDailyWellbeing(parsed.dailyWellbeing),
+    focusSessions: sanitizeFocusSessions(parsed.focusSessions),
+    ...(() => {
+      const trackers = sanitizeActivityTrackers(
+        parsed.activity_trackers ?? (parsed as Record<string, unknown>).activityTrackers
+      );
+      const validIds = new Set(trackers.map((t) => t.id));
+      const logs = sanitizeActivityLogs(
+        parsed.activity_logs ?? (parsed as Record<string, unknown>).activityLogs,
+        trackers.length > 0 ? validIds : undefined
+      );
+      return {
+        activity_trackers: trackers,
+        activity_logs: logs,
+      };
+    })(),
     updatedAt: parsed.updatedAt ?? new Date().toISOString(),
   };
 }

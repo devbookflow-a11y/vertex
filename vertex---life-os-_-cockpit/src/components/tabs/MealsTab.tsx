@@ -841,7 +841,7 @@ export const MealsTab: React.FC = () => {
               <button
                 type="button"
                 onClick={handleRemoveMealImage}
-                className="mr-auto inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-destructive hover:border-destructive/40 transition-colors shrink-0"
+                className="mr-auto inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/12 transition-colors shrink-0 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Remover Imagem</span>
@@ -850,7 +850,7 @@ export const MealsTab: React.FC = () => {
             <button
               type="button"
               onClick={closeMediaModal}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -858,7 +858,7 @@ export const MealsTab: React.FC = () => {
               type="submit"
               form="meal-image-form"
               disabled={compressing || !activePreviewSrc}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-45 disabled:pointer-events-none transition-opacity shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none transition-all shrink-0 cursor-pointer"
             >
               Salvar Imagem
             </button>
@@ -867,7 +867,7 @@ export const MealsTab: React.FC = () => {
       >
         <form id="meal-image-form" onSubmit={handleSaveMealImage} className="space-y-4">
           {/* Segmented control: Enviar Foto vs Colar URL */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
             <button
               type="button"
               onClick={() => {
@@ -875,10 +875,10 @@ export const MealsTab: React.FC = () => {
                 setMediaError(null);
                 setPreviewImgError(false);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 min-h-[38px] text-xs font-medium transition-colors cursor-pointer ${
                 mediaMode === 'upload'
-                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                  ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground border border-transparent'
               }`}
             >
               <Upload className="h-3.5 w-3.5" />
@@ -891,10 +891,10 @@ export const MealsTab: React.FC = () => {
                 setMediaError(null);
                 setPreviewImgError(false);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 min-h-[38px] text-xs font-medium transition-colors cursor-pointer ${
                 mediaMode === 'url'
-                  ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                  ? 'bg-card text-foreground border border-[var(--card-border)] shadow-xs font-semibold'
+                  : 'text-muted-foreground hover:text-foreground border border-transparent'
               }`}
             >
               <Link2 className="h-3.5 w-3.5" />
@@ -977,7 +977,6 @@ export const MealsTab: React.FC = () => {
                   setPreviewImgError(false);
                 }}
                 placeholder="https://images.unsplash.com/..."
-                autoFocus
               />
               <p className="text-[11px] text-[var(--text-muted)]">
                 Cole o link direto de uma foto ou receita. A pré-visualização aparece abaixo.
@@ -1046,7 +1045,7 @@ export const MealsTab: React.FC = () => {
                   setLinkSheetOpen(false);
                   showToast('Atalho de compras removido.');
                 }}
-                className="mr-auto rounded-xl border border-[var(--card-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-destructive transition-colors shrink-0"
+                className="mr-auto inline-flex items-center justify-center min-h-[40px] rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/12 transition-colors shrink-0 cursor-pointer"
               >
                 Remover
               </button>
@@ -1054,14 +1053,14 @@ export const MealsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setLinkSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="meals-shopping-link-form"
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition-opacity shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] transition-all shrink-0 cursor-pointer"
             >
               Salvar Atalho
             </button>

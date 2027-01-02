@@ -21,7 +21,14 @@ import {
   parseDateKey,
 } from '../types/planner';
 import { ResponsiveSheet } from './ui/ResponsiveSheet';
-import { FieldLabel, TactileInput, TwoStepDeleteButton } from './ui/TactileFormControls';
+import {
+  FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+  TactileCheckbox,
+  TactileInput,
+  TwoStepDeleteButton,
+} from './ui/TactileFormControls';
 
 type HolidayFilterTab = 'all' | 'national' | 'custom';
 
@@ -292,7 +299,7 @@ export const HolidaysManagerModal: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-7">
-                <FieldLabel htmlFor="holiday-name">Nome *</FieldLabel>
+                <FieldLabel htmlFor="holiday-name" required>Nome</FieldLabel>
                 <TactileInput
                   id="holiday-name"
                   type="text"
@@ -300,11 +307,10 @@ export const HolidaysManagerModal: React.FC = () => {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex.: Aniversário da Cidade, Recesso Escolar..."
                   required
-                  autoFocus
                 />
               </div>
               <div className="sm:col-span-5">
-                <FieldLabel htmlFor="holiday-date">Data *</FieldLabel>
+                <FieldLabel htmlFor="holiday-date" required>Data</FieldLabel>
                 <TactileInput
                   id="holiday-date"
                   type="date"
@@ -326,14 +332,14 @@ export const HolidaysManagerModal: React.FC = () => {
                       key={t}
                       type="button"
                       onClick={() => setType(t)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-all ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 min-h-[36px] text-xs font-medium transition-all cursor-pointer ${
                         active
                           ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--text-main)]'
                           : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                       }`}
                     >
                       <span
-                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                        className="h-2 w-2 rounded-full shrink-0"
                         style={{ backgroundColor: getTypeDotColor(t) }}
                       />
                       <span>{HOLIDAY_TYPE_LABELS[t]}</span>
@@ -344,55 +350,31 @@ export const HolidaysManagerModal: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <label className="flex items-start gap-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/70 px-3 py-2.5 cursor-pointer hover:border-[var(--card-hover)] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={isRecurringYearly}
-                  onChange={(e) => setIsRecurringYearly(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded cursor-pointer"
-                  style={{ accentColor: 'var(--accent)' }}
-                />
-                <div className="min-w-0 flex-1">
-                  <span className="block text-xs font-medium text-[var(--text-main)]">
-                    Repetir todo ano
-                  </span>
-                  <span className="block text-[11px] text-[var(--text-muted)] leading-snug whitespace-normal break-words">
-                    Aplica automaticamente na mesma data (dia/mês) em qualquer ano.
-                  </span>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/70 px-3 py-2.5 cursor-pointer hover:border-[var(--card-hover)] transition-colors">
-                <input
-                  type="checkbox"
-                  checked={hideFixedBlocks}
-                  onChange={(e) => setHideFixedBlocks(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded cursor-pointer"
-                  style={{ accentColor: 'var(--accent)' }}
-                />
-                <div className="min-w-0 flex-1">
-                  <span className="block text-xs font-medium text-[var(--text-main)]">
-                    Ocultar blocos fixos
-                  </span>
-                  <span className="block text-[11px] text-[var(--text-muted)] leading-snug whitespace-normal break-words">
-                    Suspende blocos fixos marcados para pular feriados neste dia.
-                  </span>
-                </div>
-              </label>
+              <TactileCheckbox
+                checked={isRecurringYearly}
+                onChange={setIsRecurringYearly}
+                label="Repetir todo ano"
+                description="Aplica automaticamente na mesma data (dia/mês) em qualquer ano."
+              />
+              <TactileCheckbox
+                checked={hideFixedBlocks}
+                onChange={setHideFixedBlocks}
+                label="Ocultar blocos fixos"
+                description="Suspende blocos fixos marcados para pular feriados neste dia."
+              />
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={resetForm}
-                className="rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+                className={MODAL_SECONDARY_BTN_CLASS}
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                style={{ backgroundColor: 'var(--accent)' }}
-                className="rounded-xl px-4 py-2 text-xs font-semibold text-white hover:opacity-95 transition-opacity"
+                className={MODAL_PRIMARY_BTN_CLASS}
               >
                 {editingId ? 'Salvar alterações' : 'Adicionar feriado'}
               </button>

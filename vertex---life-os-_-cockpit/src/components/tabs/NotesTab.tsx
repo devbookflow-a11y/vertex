@@ -574,15 +574,18 @@ export const NotesTab: React.FC = () => {
               flushPendingSave();
               setSubTab('inbox');
             }}
-            className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2 sm:px-3.5 py-2.5 sm:py-2 text-xs font-medium transition-colors min-w-0 whitespace-nowrap ${
               subTab === 'inbox'
                 ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
             }`}
           >
             <InboxIcon className="h-3.5 w-3.5 shrink-0" />
-            <span>Caixa de Entrada</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-80">
+            <span className="truncate">
+              <span className="sm:hidden">Inbox</span>
+              <span className="hidden sm:inline">Caixa de Entrada</span>
+            </span>
+            <span className="font-mono text-[11px] tabular-nums opacity-80 shrink-0">
               {state.inbox.length}
             </span>
           </button>
@@ -590,15 +593,18 @@ export const NotesTab: React.FC = () => {
           <button
             type="button"
             onClick={() => setSubTab('notes')}
-            className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2 sm:px-3.5 py-2.5 sm:py-2 text-xs font-medium transition-colors min-w-0 whitespace-nowrap ${
               subTab === 'notes'
                 ? 'bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
                 : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
             }`}
           >
             <StickyNote className="h-3.5 w-3.5 shrink-0" />
-            <span>Notas & Rascunhos</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-80">
+            <span className="truncate">
+              <span className="sm:hidden">Notas</span>
+              <span className="hidden sm:inline">Notas & Rascunhos</span>
+            </span>
+            <span className="font-mono text-[11px] tabular-nums opacity-80 shrink-0">
               {state.notes.length}
             </span>
           </button>
@@ -958,9 +964,9 @@ export const NotesTab: React.FC = () => {
                         )}
 
                         <div className="space-y-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-start justify-between gap-2 min-w-0">
                             <p
-                              className={`text-[13px] font-semibold truncate leading-snug ${
+                              className={`text-[13px] font-semibold min-w-0 flex-1 whitespace-normal break-words line-clamp-2 sm:truncate leading-snug ${
                                 isSelected
                                   ? 'text-[var(--text-main)]'
                                   : 'text-[var(--text-main)]/90'
@@ -969,7 +975,7 @@ export const NotesTab: React.FC = () => {
                               {displayTitle}
                             </p>
                             {note.pinned && (
-                              <Pin className="h-3 w-3 text-[var(--accent)] shrink-0" />
+                              <Pin className="h-3 w-3 text-[var(--accent)] shrink-0 mt-0.5" />
                             )}
                           </div>
 
@@ -977,14 +983,16 @@ export const NotesTab: React.FC = () => {
                             {previewLine}
                           </p>
 
-                          <div className="pt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] min-w-0">
-                            <span className="font-mono tabular-nums shrink-0">{formattedDate}</span>
+                          <div className="pt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[var(--text-muted)] min-w-0">
+                            <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">
+                              {formattedDate}
+                            </span>
                             {pillarMeta && (
                               <>
                                 <span aria-hidden="true" className="opacity-50">
                                   •
                                 </span>
-                                <span className="inline-flex items-center gap-1 truncate">
+                                <span className="inline-flex items-center gap-1 min-w-0">
                                   <span
                                     className="h-1.5 w-1.5 rounded-full shrink-0"
                                     style={{ backgroundColor: pillarMeta.hex }}
@@ -999,8 +1007,8 @@ export const NotesTab: React.FC = () => {
                                 <span aria-hidden="true" className="opacity-50">
                                   •
                                 </span>
-                                <span className="inline-flex items-center gap-0.5 font-mono tabular-nums shrink-0">
-                                  <ListChecks className="h-3 w-3 opacity-75" />
+                                <span className="inline-flex items-center gap-0.5 font-mono tabular-nums shrink-0 whitespace-nowrap">
+                                  <ListChecks className="h-3 w-3 opacity-75 shrink-0" />
                                   <span>
                                     {checkStats.done}/{checkStats.total}
                                   </span>
@@ -1053,31 +1061,31 @@ export const NotesTab: React.FC = () => {
               ) : (
                 <>
                   {/* Mobile Back Bar (< lg) */}
-                  <div className="lg:hidden px-5 pt-3.5 pb-1 flex items-center justify-between border-b border-[var(--card-border)]/70 bg-[#FAF6EE]/80 dark:bg-[#15151B]/80">
+                  <div className="lg:hidden px-4 sm:px-5 pt-3 pb-1.5 flex items-center justify-between gap-2 border-b border-[var(--card-border)]/70 bg-[#FAF6EE]/80 dark:bg-[#15151B]/80">
                     <button
                       type="button"
                       onClick={() => {
                         flushPendingSave();
                         setMobileDetailOpen(false);
                       }}
-                      className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+                      className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors whitespace-nowrap"
                     >
-                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                       <span>Voltar para a lista</span>
                     </button>
 
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-                      <Check className="h-3 w-3 text-[var(--accent)]" />
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
+                      <Check className="h-3 w-3 text-[var(--accent)] shrink-0" />
                       <span>{saveStatus === 'saving' ? 'Salvando...' : 'Salvo'}</span>
                     </span>
                   </div>
 
                   {/* Cabeçalho Editorial da Folha */}
-                  <div className="px-6 md:px-8 pt-5 pb-4 border-b border-[var(--card-border)] bg-[#FAF6EE]/65 dark:bg-[#15151B]/65 space-y-3">
+                  <div className="px-4 sm:px-6 md:px-8 pt-4 sm:pt-5 pb-4 border-b border-[var(--card-border)] bg-[#FAF6EE]/65 dark:bg-[#15151B]/65 space-y-3">
                     {/* Top row: Editorial Date + Save Indicator + Discreet Actions */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="font-serif text-base sm:text-lg tracking-tight text-[var(--text-main)] leading-snug">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-serif text-base sm:text-lg tracking-tight text-[var(--text-main)] leading-snug whitespace-normal break-words">
                           {selectedEditorialDate?.headline}
                         </p>
                         <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums mt-0.5">
@@ -1087,7 +1095,7 @@ export const NotesTab: React.FC = () => {
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
                         <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-[var(--card-border)] bg-[var(--card)]/70 px-2.5 py-1 text-[11px] text-[var(--text-muted)] mr-1">
                           <Check
                             className={`h-3 w-3 transition-opacity ${
@@ -1104,7 +1112,7 @@ export const NotesTab: React.FC = () => {
                           onClick={() => toggleNotePin(selectedNote.id)}
                           aria-label={selectedNote.pinned ? 'Desafixar nota' : 'Fixar nota no topo'}
                           title={selectedNote.pinned ? 'Desafixar' : 'Fixar no topo'}
-                          className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                          className={`flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg border transition-colors ${
                             selectedNote.pinned
                               ? 'border-[var(--accent)]/40 bg-[var(--accent-tint)] text-[var(--accent)]'
                               : 'border-[var(--card-border)] bg-[var(--card)]/70 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)]'
@@ -1118,7 +1126,7 @@ export const NotesTab: React.FC = () => {
                           onClick={handleDuplicateSelectedNote}
                           aria-label="Duplicar nota"
                           title="Duplicar nota"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--card)]/70 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
+                          className="flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--card)]/70 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
                         >
                           <Copy className="h-3.5 w-3.5" />
                         </button>
@@ -1130,10 +1138,10 @@ export const NotesTab: React.FC = () => {
                             confirmDeleteStep ? 'Confirmar exclusão da nota' : 'Excluir nota'
                           }
                           title={confirmDeleteStep ? 'Clique novamente para excluir' : 'Excluir nota'}
-                          className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border transition-all ${
+                          className={`inline-flex h-9 sm:h-8 items-center justify-center gap-1 rounded-lg border transition-all ${
                             confirmDeleteStep
                               ? 'px-2.5 border-destructive/50 bg-destructive/15 text-destructive text-[11px] font-semibold'
-                              : 'w-8 border-[var(--card-border)] bg-[var(--card)]/70 text-[var(--text-muted)] hover:text-destructive hover:border-destructive/40'
+                              : 'w-9 sm:w-8 border-[var(--card-border)] bg-[var(--card)]/70 text-[var(--text-muted)] hover:text-destructive hover:border-destructive/40'
                           }`}
                         >
                           <Trash2 className="h-3.5 w-3.5 shrink-0" />
@@ -1278,14 +1286,14 @@ export const NotesTab: React.FC = () => {
                   </div>
 
                   {/* Corpo Pautado da Folha (Ruled Notebook Body) */}
-                  <div className="relative flex-1 p-6 md:p-8 flex flex-col">
+                  <div className="relative flex-1 p-4 sm:p-6 md:p-8 flex flex-col min-w-0">
                     {/* Discreet vertical notebook margin rule */}
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 left-5 sm:left-8 w-px bg-[#C96F4B]/22 dark:bg-[#A78BFA]/16"
+                      className="pointer-events-none absolute inset-y-0 left-3.5 sm:left-8 w-px bg-[#C96F4B]/22 dark:bg-[#A78BFA]/16"
                     />
 
-                    <div className="pl-3 sm:pl-5 flex-1 flex flex-col space-y-4">
+                    <div className="pl-2.5 sm:pl-5 flex-1 flex flex-col space-y-4 min-w-0">
                       {/* Large Clean Title Input */}
                       <input
                         ref={titleInputRef}

@@ -28,6 +28,8 @@ import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   DeepLinkInput,
   FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   TactileInput,
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
@@ -743,7 +745,7 @@ export const TripsTab: React.FC = () => {
                               <p className="text-sm font-medium text-[var(--text-main)] whitespace-normal break-words leading-snug">
                                 {lk.label}
                               </p>
-                              <p className="text-[11px] font-mono text-[var(--text-muted)] whitespace-normal break-all leading-snug">
+                              <p className="text-[11px] font-mono text-[var(--text-muted)] whitespace-normal break-words leading-snug">
                                 {lk.url}
                               </p>
                             </div>
@@ -829,7 +831,7 @@ export const TripsTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
             >
               Cancelar
             </button>
@@ -837,7 +839,7 @@ export const TripsTab: React.FC = () => {
               type="submit"
               form="trip-edit-form"
               disabled={!formDestination.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
             >
               {editingTrip ? 'Salvar Alterações' : 'Criar Viagem'}
             </button>
@@ -859,7 +861,7 @@ export const TripsTab: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel htmlFor="trip-start-input">Ida</FieldLabel>
               <TactileInput
@@ -890,10 +892,10 @@ export const TripsTab: React.FC = () => {
                   key={st}
                   type="button"
                   onClick={() => setFormStatus(st)}
-                  className={`rounded-xl py-2 px-2 text-xs font-medium border transition-colors ${
+                  className={`min-h-[40px] rounded-xl py-2 px-2 text-xs font-medium border transition-colors cursor-pointer ${
                     formStatus === st
                       ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent)]/40'
-                      : 'bg-transparent text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--card-border)] dark:border-white/10 hover:text-[var(--text-main)]'
                   }`}
                 >
                   {TRIP_STATUS_LABELS[st]}

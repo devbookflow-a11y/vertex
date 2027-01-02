@@ -28,7 +28,14 @@ import {
   getTodayDateKey,
 } from '../types/planner';
 import { ResponsiveSheet } from './ui/ResponsiveSheet';
-import { FieldLabel, PillarSelector, TactileInput } from './ui/TactileFormControls';
+import {
+  FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+  PillarSelector,
+  TactileInput,
+  TactileSelect,
+} from './ui/TactileFormControls';
 
 interface WheelOfLifeCardProps {
   selectedYear: number;
@@ -378,28 +385,28 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
   return (
     <section
       aria-label="Roda da Vida"
-      className="bento rounded-2xl p-5 sm:p-6 space-y-5 overflow-hidden"
+      className="bento rounded-2xl p-4 sm:p-5 md:p-6 space-y-5 w-full max-w-full overflow-hidden"
     >
       {/* Cabeçalho do Card */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--card-border)]">
-        <div className="min-w-0 space-y-0.5">
-          <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-3 pb-4 border-b border-[var(--card-border)]">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)] whitespace-normal break-words leading-snug">
             Roda da Vida
           </h2>
-          <p className="text-xs text-[var(--text-muted)] leading-snug">
+          <p className="text-xs text-[var(--text-muted)] whitespace-normal break-words leading-snug">
             Equilíbrio e evolução no ciclo · {selectedYear}
           </p>
         </div>
 
         {/* Controles: Seletor de Período + Comparar Anterior + Salvar Snapshot */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           {/* Seletor de Snapshot / Período */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center w-full sm:w-auto">
             <select
               aria-label="Selecionar período ou snapshot da Roda da Vida"
               value={currentSnapshot?.id ?? defaultSelectedId}
               onChange={(e) => setSelectedSnapshotId(e.target.value)}
-              className="appearance-none rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] pl-3 pr-8 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] focus-visible:outline-none focus-visible:border-[var(--accent)] transition-colors min-h-[34px] max-w-[200px] truncate cursor-pointer"
+              className="appearance-none w-full sm:w-auto sm:max-w-[200px] rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] pl-3 pr-8 py-1.5 text-xs font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] focus-visible:outline-none focus-visible:border-[var(--accent)] transition-colors min-h-[34px] truncate cursor-pointer"
             >
               {yearSnapshots.map((snap) => (
                 <option key={snap.id} value={snap.id}>
@@ -504,7 +511,7 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
         {/* ESQUERDA (lg:col-span-7): Gráfico de Radar / Polar SVG Interativo */}
         <div className="lg:col-span-7 min-w-0 flex flex-col items-center">
           {/* Legenda discreta de camadas + Tooltip dinâmico sem overflow */}
-          <div className="w-full flex flex-wrap items-center justify-between gap-2 min-h-[30px] mb-1">
+          <div className="w-full flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 min-h-[30px] mb-1">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -546,7 +553,7 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
                   style={{ backgroundColor: focusedTooltipData.area.pillarColorHex }}
                   aria-hidden="true"
                 />
-                <span className="font-semibold text-[var(--text-main)] truncate">
+                <span className="font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
                   {focusedTooltipData.area.label}
                 </span>
                 <span className="text-[var(--text-muted)] hidden sm:inline">·</span>
@@ -861,13 +868,13 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
                   key={area.id}
                   onMouseEnter={() => setActiveAreaId(area.id)}
                   onMouseLeave={() => setActiveAreaId(null)}
-                  className={`py-2.5 first:pt-1 last:pb-1 px-2 -mx-2 rounded-lg transition-colors ${
+                  className={`py-2.5 first:pt-1 last:pb-1 px-1 sm:px-2 sm:-mx-2 rounded-lg transition-colors ${
                     isFocused ? 'bg-[var(--bg-surface)]/80' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="grid grid-cols-[1fr_auto] sm:flex sm:items-center gap-x-2 gap-y-1.5 sm:gap-2.5">
                     {/* Dot do pilar + Nome da área */}
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0 sm:flex-1">
                       <span
                         className="h-2 w-2 rounded-full shrink-0"
                         style={{ backgroundColor: area.pillarColorHex }}
@@ -876,14 +883,31 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
                       />
                       <label
                         htmlFor={`wol-slider-${area.id}`}
-                        className="text-xs sm:text-[13px] font-medium text-[var(--text-main)] truncate cursor-pointer"
+                        className="text-xs sm:text-[13px] font-medium text-[var(--text-main)] whitespace-normal break-words sm:truncate leading-snug cursor-pointer"
                       >
                         {area.label}
                       </label>
                     </div>
 
-                    {/* Slider 0-10 */}
-                    <div className="flex items-center w-24 sm:w-28 shrink-0">
+                    {/* Nota numérica alinhada à direita + delta opcional (na linha 1 no mobile, à direita no desktop) */}
+                    <div className="flex items-center justify-end gap-1 sm:w-12 shrink-0 font-mono tabular-nums sm:order-3">
+                      {delta !== null && delta !== 0 && (
+                        <span
+                          className="text-[10px] font-semibold whitespace-nowrap"
+                          style={{
+                            color: delta > 0 ? 'var(--success)' : 'var(--coral)',
+                          }}
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold text-[var(--text-main)] w-5 text-right">
+                        {score}
+                      </span>
+                    </div>
+
+                    {/* Slider 0-10 (largura total abaixo do nome no mobile; inline compacto no desktop) */}
+                    <div className="col-span-2 sm:col-span-1 flex items-center w-full sm:w-28 shrink-0 sm:order-2">
                       <input
                         id={`wol-slider-${area.id}`}
                         type="range"
@@ -901,23 +925,6 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
                         className="wol-slider w-full cursor-pointer"
                       />
                     </div>
-
-                    {/* Nota numérica alinhada à direita + delta opcional */}
-                    <div className="flex items-center justify-end gap-1 w-12 shrink-0 font-mono tabular-nums">
-                      {delta !== null && delta !== 0 && (
-                        <span
-                          className="text-[10px] font-semibold"
-                          style={{
-                            color: delta > 0 ? 'var(--success)' : 'var(--coral)',
-                          }}
-                        >
-                          {delta > 0 ? `+${delta}` : delta}
-                        </span>
-                      )}
-                      <span className="text-xs font-semibold text-[var(--text-main)] w-5 text-right">
-                        {score}
-                      </span>
-                    </div>
                   </div>
                 </div>
               );
@@ -927,20 +934,20 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
       </div>
 
       {/* Rodapé Discreto: Indicadores & Plano de Ação */}
-      <footer className="pt-4 border-t border-[var(--card-border)] grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+      <footer className="pt-4 border-t border-[var(--card-border)] grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4 items-start md:items-center">
         {/* 1. Média geral do ciclo */}
         <div className="min-w-0 space-y-0.5">
-          <p className="text-[11px] font-medium text-[var(--text-muted)]">
+          <p className="text-[11px] font-medium text-[var(--text-muted)] opacity-75 leading-snug">
             Média geral do ciclo
           </p>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-lg font-semibold tabular-nums text-[var(--text-main)]">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="font-mono text-base sm:text-lg font-semibold tabular-nums text-[var(--text-main)]">
               {formatScoreDecimalPT(summary.average)}
               <span className="text-xs font-normal text-[var(--text-muted)]"> / 10</span>
             </span>
             {showComparison && summary.averageDelta !== null && (
               <span
-                className="font-mono text-[11px] font-semibold tabular-nums"
+                className="font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap"
                 style={{
                   color:
                     summary.averageDelta > 0.05
@@ -961,41 +968,41 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
         </div>
 
         {/* 2. Área mais forte */}
-        <div className="min-w-0 space-y-0.5 md:border-l md:border-[var(--card-border)] md:pl-4">
-          <p className="text-[11px] font-medium text-[var(--text-muted)]">
+        <div className="min-w-0 space-y-0.5 border-l border-[var(--card-border)] pl-3 md:pl-4">
+          <p className="text-[11px] font-medium text-[var(--text-muted)] opacity-75 leading-snug">
             Área mais forte
           </p>
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
             <span
               className="h-2 w-2 rounded-full shrink-0"
               style={{ backgroundColor: summary.strongest.area.pillarColorHex }}
               aria-hidden="true"
             />
-            <span className="text-xs sm:text-sm font-semibold text-[var(--text-main)] truncate">
+            <span className="text-xs sm:text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
               {summary.strongest.area.label}
             </span>
-            <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-muted)] shrink-0">
+            <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-muted)] shrink-0 whitespace-nowrap">
               {summary.strongest.score}/10
             </span>
           </div>
         </div>
 
         {/* 3. Ponto de atenção + Ação pré-vinculada ao pilar */}
-        <div className="min-w-0 flex items-center justify-between gap-3 md:border-l md:border-[var(--card-border)] md:pl-4">
+        <div className="col-span-2 md:col-span-1 min-w-0 pt-3 border-t border-[var(--card-border)] md:pt-0 md:border-t-0 md:border-l md:pl-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div className="min-w-0 space-y-0.5">
-            <p className="text-[11px] font-medium text-[var(--text-muted)]">
+            <p className="text-[11px] font-medium text-[var(--text-muted)] opacity-75 leading-snug">
               Ponto de atenção
             </p>
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <span
                 className="h-2 w-2 rounded-full shrink-0"
                 style={{ backgroundColor: summary.weakest.area.pillarColorHex }}
                 aria-hidden="true"
               />
-              <span className="text-xs sm:text-sm font-semibold text-[var(--text-main)] truncate">
+              <span className="text-xs sm:text-sm font-semibold text-[var(--text-main)] whitespace-normal break-words leading-snug">
                 {summary.weakest.area.shortLabel}
               </span>
-              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-muted)] shrink-0">
+              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--text-muted)] shrink-0 whitespace-nowrap">
                 {summary.weakest.score}/10
               </span>
             </div>
@@ -1004,7 +1011,7 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
           <button
             type="button"
             onClick={() => handleOpenActionSheet(summary.weakest.area, 'goal')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-tint)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors min-h-[34px] whitespace-nowrap shrink-0"
+            className="self-start sm:self-center inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-tint)] px-3 py-1.5 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors min-h-[34px] whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" />
             <span>Criar meta</span>
@@ -1027,14 +1034,14 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
                 setActionSheetOpen(false);
                 navigateTo(actionMode === 'goal' ? 'goals' : 'planning');
               }}
-              className="mr-auto text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+              className="mr-auto text-xs font-medium text-muted-foreground hover:text-primary transition-colors whitespace-nowrap cursor-pointer"
             >
               {actionMode === 'goal' ? 'Ver Metas →' : 'Ver Planejamento →'}
             </button>
             <button
               type="button"
               onClick={() => setActionSheetOpen(false)}
-              className="rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className={`shrink-0 ${MODAL_SECONDARY_BTN_CLASS}`}
             >
               Cancelar
             </button>
@@ -1042,7 +1049,7 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
               type="submit"
               form="wol-action-form"
               disabled={!actionTitle.trim()}
-              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className={`shrink-0 ${MODAL_PRIMARY_BTN_CLASS}`}
             >
               {actionMode === 'goal' ? 'Criar Meta' : 'Adicionar Tarefa'}
             </button>
@@ -1051,29 +1058,29 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
       >
         <form id="wol-action-form" onSubmit={handleSubmitAction} className="space-y-4">
           {/* Alternância Meta / Tarefa */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)]">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
             <button
               type="button"
               onClick={() => setActionMode('goal')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 min-h-[38px] text-xs font-medium transition-colors cursor-pointer ${
                 actionMode === 'goal'
-                  ? 'bg-[var(--card)] text-[var(--text-main)] font-semibold shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                  ? 'bg-card text-foreground border border-[var(--card-border)] font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground border border-transparent'
               }`}
             >
-              <Flag className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <Flag className="h-3.5 w-3.5 text-primary" />
               <span>Criar Meta</span>
             </button>
             <button
               type="button"
               onClick={() => setActionMode('task')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 min-h-[38px] text-xs font-medium transition-colors cursor-pointer ${
                 actionMode === 'task'
-                  ? 'bg-[var(--card)] text-[var(--text-main)] font-semibold shadow-2xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                  ? 'bg-card text-foreground border border-[var(--card-border)] font-semibold shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground border border-transparent'
               }`}
             >
-              <ListTodo className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <ListTodo className="h-3.5 w-3.5 text-primary" />
               <span>Adicionar Tarefa</span>
             </button>
           </div>
@@ -1107,21 +1114,20 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
           </div>
 
           {actionMode === 'goal' ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <FieldLabel htmlFor="wol-action-quarter">Trimestre</FieldLabel>
-                <select
+                <TactileSelect
                   id="wol-action-quarter"
                   value={actionQuarter}
                   onChange={(e) => setActionQuarter(e.target.value as GoalQuarter)}
-                  className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-main)] focus-visible:outline-none focus-visible:border-[var(--accent)]"
                 >
                   {QUARTER_META.map((q) => (
                     <option key={q.id} value={q.id}>
                       {q.shortLabel} ({q.monthsLabel})
                     </option>
                   ))}
-                </select>
+                </TactileSelect>
               </div>
               <div>
                 <FieldLabel htmlFor="wol-action-date">Prazo (opcional)</FieldLabel>
@@ -1135,7 +1141,7 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <FieldLabel htmlFor="wol-task-date">Data</FieldLabel>
                 <TactileInput
@@ -1148,18 +1154,18 @@ export const WheelOfLifeCard: React.FC<WheelOfLifeCardProps> = ({ selectedYear }
               </div>
               <div>
                 <FieldLabel htmlFor="wol-task-duration">Duração</FieldLabel>
-                <select
+                <TactileSelect
                   id="wol-task-duration"
                   value={actionDuration}
                   onChange={(e) => setActionDuration(Number(e.target.value))}
-                  className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-main)] font-mono tabular-nums focus-visible:outline-none focus-visible:border-[var(--accent)]"
+                  className="font-mono tabular-nums"
                 >
                   {DURATION_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </TactileSelect>
               </div>
             </div>
           )}

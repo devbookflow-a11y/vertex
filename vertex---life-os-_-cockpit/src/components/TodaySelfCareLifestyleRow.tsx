@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Dumbbell,
   Home,
+  PauseCircle,
   Plane,
   Play,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
   formatDuration,
   getChallengeSummary,
   getMonthDayFromFlexibleDate,
+  isDateInPause,
   isHomeMaintenanceCompleted,
   parseDateKey,
 } from '../types/planner';
@@ -39,6 +41,7 @@ interface SelfCareCheckableItem {
   title: string;
   meta: string;
   done: boolean;
+  isFrozen?: boolean;
   targetTab: TabId;
   onToggle: () => void;
 }
@@ -139,6 +142,11 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
     showToast('Lembretes de hoje restaurados.', 'default');
   };
 
+  const activeVacationPause = useMemo(
+    () => isDateInPause(dateKey, state.vacation_periods),
+    [dateKey, state.vacation_periods]
+  );
+
   // =========================================================================
   // 1. RADAR DE AUTOCUIDADO — ESTRITAMENTE DO DIA ATUAL
   //    Apenas 3 categorias: (1) Desafios ativos no ciclo hoje,
@@ -150,15 +158,18 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
     // 1a. Desafios ativos e estritamente dentro do ciclo na data atual
     for (const challenge of state.challenges) {
       if (challenge.status !== 'active') continue;
-      const summary = getChallengeSummary(challenge, dateKey);
+      const summary = getChallengeSummary(challenge, dateKey, state.vacation_periods);
       if (!summary.isInCycle) continue;
 
       items.push({
         id: `challenge_${challenge.id}`,
         kind: 'challenge',
         title: challenge.title,
-        meta: `Desafio · Dia ${summary.currentDayNumber}/${summary.totalDays}`,
+        meta: summary.isPausedToday
+          ? `Desafio · Streak congelado (${summary.currentDayNumber}/${summary.totalDays})`
+          : `Desafio · Dia ${summary.currentDayNumber}/${summary.totalDays}`,
         done: summary.isTodayCompleted,
+        isFrozen: summary.isPausedToday,
         targetTab: 'challenges',
         onToggle: () => toggleChallengeDate(challenge.id, dateKey),
       });
@@ -191,6 +202,7 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
     return items;
   }, [
     state.challenges,
+    state.vacation_periods,
     state.workoutPlan,
     state.workoutLogs,
     activeDow,
@@ -216,10 +228,15 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
     return slots;
   }, [state.mealPlan, activeDow]);
 
-  const selfCareTotal = selfCareCheckables.length;
-  const selfCareDone = useMemo(
-    () => selfCareCheckables.filter((item) => item.done).length,
+  // Exclude uncompleted frozen challenges from progress pressure while keeping voluntary completions counted
+  const selfCareCounted = useMemo(
+    () => selfCareCheckables.filter((item) => !(item.isFrozen && !item.done)),
     [selfCareCheckables]
+  );
+  const selfCareTotal = selfCareCounted.length;
+  const selfCareDone = useMemo(
+    () => selfCareCounted.filter((item) => item.done).length,
+    [selfCareCounted]
   );
   const selfCarePct = useMemo(
     () => (selfCareTotal > 0 ? Math.round((selfCareDone / selfCareTotal) * 100) : 0),
@@ -381,15 +398,15 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
       {/* =========================================================
           COLUNA ESQUERDA: RADAR DE AUTOCUIDADO (DO DIA)
          ========================================================= */}
-      <div className="bento rounded-2xl p-5 flex flex-col justify-between gap-3.5 min-w-0 w-full">
+      <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 min-w-0 w-full max-w-full overflow-hidden">
         {/* Header + Discreet Progress Bar */}
         <div className="space-y-2.5">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] leading-tight">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] leading-tight whitespace-normal break-words">
                 Radar de Autocuidado
               </h2>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug">
+              <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug whitespace-normal break-words">
                 Desafios, treino e refeições de hoje
               </p>
             </div>
@@ -468,7 +485,7 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
                   {selfCareCheckables.map((item) => (
                     <div
                       key={item.id}
-                      className="group flex items-center gap-2.5 py-2 first:pt-0.5 last:pb-0.5"
+                      className="group flex items-start sm:items-center gap-2.5 py-2.5 sm:py-2 first:pt-0.5 last:pb-0.5"
                     >
                       <button
                         type="button"
@@ -479,7 +496,7 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
                             ? `Desmarcar ${item.title}`
                             : `Marcar ${item.title} como concluído`
                         }
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 active:scale-95"
+                        className="mt-0.5 sm:mt-0 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/50 active:scale-95"
                         style={{
                           borderColor: item.done ? 'var(--accent)' : 'var(--card-hover)',
                           backgroundColor: item.done ? 'var(--accent)' : 'transparent',
@@ -488,74 +505,93 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
                         {item.done && <Check className="h-3 w-3 text-white stroke-[3]" />}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => navigateTo(item.targetTab)}
-                        className="min-w-0 flex-1 text-left focus-visible:outline-none"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {item.kind === 'challenge' ? (
-                            <Trophy
-                              className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] transition-opacity ${
-                                item.done ? 'opacity-45' : 'opacity-85'
-                              }`}
-                            />
-                          ) : (
-                            <Dumbbell
-                              className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] transition-opacity ${
-                                item.done ? 'opacity-45' : 'opacity-85'
-                              }`}
-                            />
-                          )}
-                          <span
-                            className={`text-xs sm:text-[13px] font-medium leading-snug truncate transition-colors ${
-                              item.done
-                                ? 'line-through text-[var(--text-muted)]'
-                                : 'text-[var(--text-main)] group-hover:text-[var(--accent)]'
-                            }`}
-                          >
-                            {item.title}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[var(--text-muted)] truncate pl-5 leading-snug">
-                          {item.meta}
-                        </p>
-                      </button>
-
-                      {item.kind === 'workout' && !item.done ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startFocusedWorkout(activeDow);
-                          }}
-                          aria-label={
-                            activeWorkoutSession?.dayOfWeek === activeDow
-                              ? `Retomar ${item.title} no Modo Treino Focado`
-                              : `Iniciar ${item.title} no Modo Treino Focado`
-                          }
-                          title={
-                            activeWorkoutSession?.dayOfWeek === activeDow
-                              ? 'Retomar treino em andamento'
-                              : 'Iniciar Modo Treino Focado'
-                          }
-                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/12 px-2 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors active:scale-95 whitespace-nowrap"
-                        >
-                          <Play className="h-3 w-3 fill-current shrink-0" />
-                          <span>
-                            {activeWorkoutSession?.dayOfWeek === activeDow ? 'Retomar' : 'Iniciar'}
-                          </span>
-                        </button>
-                      ) : (
+                      <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => navigateTo(item.targetTab)}
-                          aria-label={`Abrir ${item.title}`}
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)] transition-all"
+                          className="min-w-0 flex-1 text-left focus-visible:outline-none space-y-0.5"
                         >
-                          <ArrowUpRight className="h-3.5 w-3.5" />
+                          <div className="flex items-start gap-1.5 min-w-0">
+                            {item.kind === 'challenge' ? (
+                              <Trophy
+                                className={`h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--accent)] transition-opacity ${
+                                  item.done ? 'opacity-45' : 'opacity-85'
+                                }`}
+                              />
+                            ) : (
+                              <Dumbbell
+                                className={`h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--accent)] transition-opacity ${
+                                  item.done ? 'opacity-45' : 'opacity-85'
+                                }`}
+                              />
+                            )}
+                            <span
+                              className={`min-w-0 flex-1 text-xs sm:text-[13px] font-medium leading-snug whitespace-normal break-words sm:truncate transition-colors ${
+                                item.done
+                                  ? 'line-through text-[var(--text-muted)]'
+                                  : item.isFrozen
+                                    ? 'text-[var(--text-muted)] group-hover:text-[var(--text-main)]'
+                                    : 'text-[var(--text-main)] group-hover:text-[var(--accent)]'
+                              }`}
+                            >
+                              {item.title}
+                            </span>
+                            {item.isFrozen && !item.done && (
+                              <span className="hidden sm:inline-flex items-center gap-0.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--text-muted)] shrink-0 whitespace-nowrap">
+                                <PauseCircle className="h-2.5 w-2.5 shrink-0" />
+                                Pausa
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[var(--text-muted)] whitespace-normal break-words sm:truncate pl-5 leading-snug">
+                            {item.meta}
+                          </p>
                         </button>
-                      )}
+
+                        <div className="flex flex-wrap items-center gap-2 pl-5 sm:pl-0 shrink-0">
+                          {item.isFrozen && !item.done && (
+                            <span className="inline-flex sm:hidden items-center gap-0.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--text-muted)] shrink-0 whitespace-nowrap">
+                              <PauseCircle className="h-2.5 w-2.5 shrink-0" />
+                              Pausa
+                            </span>
+                          )}
+
+                          {item.kind === 'workout' && !item.done ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startFocusedWorkout(activeDow);
+                              }}
+                              aria-label={
+                                activeWorkoutSession?.dayOfWeek === activeDow
+                                  ? `Retomar ${item.title} no Modo Treino Focado`
+                                  : `Iniciar ${item.title} no Modo Treino Focado`
+                              }
+                              title={
+                                activeWorkoutSession?.dayOfWeek === activeDow
+                                  ? 'Retomar treino em andamento'
+                                  : 'Iniciar Modo Treino Focado'
+                              }
+                              className="inline-flex h-8 sm:h-7 shrink-0 items-center gap-1 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/12 px-2.5 sm:px-2 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors active:scale-95 whitespace-nowrap"
+                            >
+                              <Play className="h-3 w-3 fill-current shrink-0" />
+                              <span>
+                                {activeWorkoutSession?.dayOfWeek === activeDow ? 'Retomar' : 'Iniciar'}
+                              </span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => navigateTo(item.targetTab)}
+                              aria-label={`Abrir ${item.title}`}
+                              className="hidden sm:flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)] transition-all"
+                            >
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -578,10 +614,10 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
                     <button
                       type="button"
                       onClick={() => navigateTo('meals')}
-                      className="inline-flex items-center gap-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+                      className="inline-flex items-center gap-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0 whitespace-nowrap"
                     >
                       <span>Cardápio</span>
-                      <ArrowUpRight className="h-3 w-3" />
+                      <ArrowUpRight className="h-3 w-3 shrink-0" />
                     </button>
                   </div>
 
@@ -591,12 +627,12 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
                         key={slot.id}
                         type="button"
                         onClick={() => navigateTo('meals')}
-                        className="w-full flex items-baseline gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--bg-surface)]/75 transition-colors"
+                        className="w-full flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2 rounded-lg px-2 py-1.5 sm:py-1 text-left hover:bg-[var(--bg-surface)]/75 transition-colors"
                       >
-                        <span className="text-[11px] font-medium text-[var(--text-muted)] shrink-0 w-12">
+                        <span className="text-[11px] font-medium text-[var(--text-muted)] shrink-0 sm:w-12 whitespace-nowrap">
                           {slot.label}
                         </span>
-                        <span className="min-w-0 flex-1 text-xs text-[var(--text-main)] truncate">
+                        <span className="min-w-0 flex-1 text-xs text-[var(--text-main)] whitespace-normal break-words sm:truncate leading-snug">
                           {slot.text}
                         </span>
                       </button>
@@ -612,15 +648,17 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
       {/* =========================================================
           COLUNA DIREITA: LEMBRETES DE ESTILO DE VIDA (DO DIA)
          ========================================================= */}
-      <div className="bento rounded-2xl p-5 flex flex-col justify-between gap-3.5 min-w-0 w-full">
+      <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 min-w-0 w-full max-w-full overflow-hidden">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] leading-tight">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold tracking-tight text-[var(--text-main)] leading-tight whitespace-normal break-words">
               Lembretes de Estilo de Vida
             </h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug">
-              Hoje e pendências atrasadas
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-snug whitespace-normal break-words">
+              {activeVacationPause
+                ? 'Modo Pausa ativo · sem alertas de atraso'
+                : 'Hoje e pendências atrasadas'}
             </p>
           </div>
 
@@ -701,66 +739,90 @@ export const TodaySelfCareLifestyleRow: React.FC<TodaySelfCareLifestyleRowProps>
               {visibleReminders.map((rem) => (
                 <div
                   key={rem.id}
-                  className="group flex items-center gap-2.5 py-2 first:pt-0.5 last:pb-0.5"
+                  className="group flex items-start sm:items-center gap-2.5 py-2.5 sm:py-2 first:pt-0.5 last:pb-0.5"
                 >
                   <span
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)]"
+                    className="mt-0.5 sm:mt-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)]"
                     aria-hidden="true"
                   >
                     {renderReminderIcon(rem.kind)}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => navigateTo(rem.targetTab)}
-                    className="min-w-0 flex-1 text-left focus-visible:outline-none"
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <p className="text-xs sm:text-[13px] font-medium text-[var(--text-main)] leading-snug truncate group-hover:text-[var(--accent)] transition-colors">
-                        {rem.title}
+                  <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(rem.targetTab)}
+                      className="min-w-0 flex-1 text-left focus-visible:outline-none space-y-0.5"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p className="min-w-0 flex-1 text-xs sm:text-[13px] font-medium text-[var(--text-main)] leading-snug whitespace-normal break-words sm:truncate group-hover:text-[var(--accent)] transition-colors">
+                          {rem.title}
+                        </p>
+                        {rem.isOverdue && !activeVacationPause && (
+                          <span className="hidden sm:inline-flex items-center rounded-full border border-[var(--coral)]/30 bg-[var(--coral)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--coral)] shrink-0 whitespace-nowrap">
+                            Atrasado
+                          </span>
+                        )}
+                        {rem.isOverdue && activeVacationPause && (
+                          <span className="hidden sm:inline-flex items-center gap-0.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--text-muted)] shrink-0 whitespace-nowrap">
+                            <PauseCircle className="h-2.5 w-2.5 shrink-0" />
+                            Em pausa
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={`text-[11px] leading-snug whitespace-normal break-words sm:truncate ${
+                          rem.isOverdue && !activeVacationPause
+                            ? 'text-[var(--coral)]/85'
+                            : 'text-[var(--text-main)] opacity-60'
+                        }`}
+                      >
+                        {rem.context}
                       </p>
-                      {rem.isOverdue && (
-                        <span className="inline-flex items-center rounded-full border border-[var(--coral)]/30 bg-[var(--coral)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--coral)] shrink-0">
-                          Atrasado
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      className={`text-[11px] leading-snug truncate mt-0.5 ${
-                        rem.isOverdue
-                          ? 'text-[var(--coral)]/85'
-                          : 'text-[var(--text-main)] opacity-60'
-                      }`}
-                    >
-                      {rem.context}
-                    </p>
-                  </button>
+                    </button>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        rem.onComplete();
-                      }}
-                      title={rem.actionLabel}
-                      aria-label={`${rem.actionLabel}: ${rem.title}`}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--accent)]/45 hover:bg-[var(--accent-tint)]/55 hover:text-[var(--accent)] transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        rem.onDismiss();
-                      }}
-                      title="Dispensar por hoje"
-                      aria-label={`Dispensar lembrete ${rem.title}`}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-65 hover:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:hidden">
+                        {rem.isOverdue && !activeVacationPause && (
+                          <span className="inline-flex items-center rounded-full border border-[var(--coral)]/30 bg-[var(--coral)]/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--coral)] shrink-0 whitespace-nowrap">
+                            Atrasado
+                          </span>
+                        )}
+                        {rem.isOverdue && activeVacationPause && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--text-muted)] shrink-0 whitespace-nowrap">
+                            <PauseCircle className="h-2.5 w-2.5 shrink-0" />
+                            Em pausa
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            rem.onComplete();
+                          }}
+                          title={rem.actionLabel}
+                          aria-label={`${rem.actionLabel}: ${rem.title}`}
+                          className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--accent)]/45 hover:bg-[var(--accent-tint)]/55 hover:text-[var(--accent)] transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            rem.onDismiss();
+                          }}
+                          title="Dispensar por hoje"
+                          aria-label={`Dispensar lembrete ${rem.title}`}
+                          className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-70 hover:opacity-100 hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}

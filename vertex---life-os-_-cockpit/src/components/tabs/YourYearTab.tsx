@@ -11,12 +11,15 @@ import {
   Calendar,
   ArrowRight,
   Flame,
+  PauseCircle,
 } from 'lucide-react';
 import { usePlanner } from '../../context/PlannerContext';
 import {
   PillarId,
   QUARTER_META,
+  VACATION_PERIOD_TYPE_LABELS,
   YearMilestone,
+  diffDaysBetweenKeys,
   formatDateKeyShortPT,
   getCurrentQuarter,
   getGoalComputedProgress,
@@ -24,6 +27,7 @@ import {
   getResolvedPillarMeta,
   getTaskCompletionDates,
   getTodayDateKey,
+  getVacationPeriodStatus,
 } from '../../types/planner';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
@@ -34,6 +38,7 @@ import {
 } from '../ui/TactileFormControls';
 import { ConsistencyHeatmap } from '../ConsistencyHeatmap';
 import { WheelOfLifeCard } from '../WheelOfLifeCard';
+import { YearFrequencyRetrospectiveCard } from '../analytics/YearFrequencyRetrospectiveCard';
 
 type QuarterKey = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 
@@ -59,6 +64,7 @@ export const YourYearTab: React.FC = () => {
     updateYearMilestone,
     deleteYearMilestone,
     updateYearReflection,
+    openVacationModal,
     navigateTo,
   } = usePlanner();
 
@@ -97,6 +103,15 @@ export const YourYearTab: React.FC = () => {
         .sort((a, b) => a.date.localeCompare(b.date)),
     [state.yearMilestones, selectedYear]
   );
+
+  const todayKey = getTodayDateKey();
+  const pausesForYear = useMemo(() => {
+    const yearStart = `${selectedYear}-01-01`;
+    const yearEnd = `${selectedYear}-12-31`;
+    return (state.vacation_periods ?? [])
+      .filter((p) => p.startDate <= yearEnd && p.endDate >= yearStart)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }, [state.vacation_periods, selectedYear]);
 
   // Combined vertical timeline of YearMilestones + Goals with targetDate
   const timelineEntries = useMemo(() => {
@@ -323,6 +338,19 @@ export const YourYearTab: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => openVacationModal(null)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[38px]"
+          >
+            <PauseCircle className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>Férias &amp; Pausas</span>
+            {pausesForYear.length > 0 && (
+              <span className="rounded-md bg-[var(--accent-tint)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)] tabular-nums">
+                {pausesForYear.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => navigateTo('goals')}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors min-h-[38px]"
           >
@@ -340,9 +368,82 @@ export const YourYearTab: React.FC = () => {
         </div>
       </header>
 
+      {/* Discreet Scheduled Pauses / Vacations Strip in the Annual Cycle */}
+      {pausesForYear.length > 0 && (
+        <section
+          aria-label="Férias e Pausas no ciclo anual"
+          className="bento rounded-2xl p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <PauseCircle className="h-4 w-4 text-[var(--accent)] shrink-0" />
+              <h2 className="text-sm font-semibold text-[var(--text-main)] truncate">
+                Pausas &amp; Férias em {selectedYear}
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openVacationModal(null)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Nova pausa</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('settings')}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
+              >
+                <span>Configurações</span>
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {pausesForYear.map((period) => {
+              const status = getVacationPeriodStatus(period, todayKey);
+              const days = diffDaysBetweenKeys(period.startDate, period.endDate) + 1;
+              return (
+                <button
+                  key={period.id}
+                  type="button"
+                  onClick={() => openVacationModal(period)}
+                  className="rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)]/55 hover:border-[var(--card-hover)] p-3 text-left transition-colors min-w-0 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-xs font-semibold text-[var(--text-main)] truncate">
+                      {period.title}
+                    </span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap shrink-0 ${
+                        status === 'active'
+                          ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+                          : 'bg-[var(--card)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {status === 'active'
+                        ? 'Ativa'
+                        : status === 'scheduled'
+                          ? 'Agendada'
+                          : 'Concluída'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                    {formatDateKeyShortPT(period.startDate)} – {formatDateKeyShortPT(period.endDate)}{' '}
+                    · {days}d · {VACATION_PERIOD_TYPE_LABELS[period.type]}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Compact Annual KPIs */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               Progresso Anual
@@ -424,7 +525,7 @@ export const YourYearTab: React.FC = () => {
       </section>
 
       {/* 12-Month Bento Matrix (var(--accent) + .hatch-cell for empty months) */}
-      <section className="bento rounded-2xl p-5 space-y-4">
+      <section className="bento rounded-2xl p-4 sm:p-5 space-y-4 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-main)]">
@@ -449,7 +550,7 @@ export const YourYearTab: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
           {annualActivity.months.map((m) => {
             const isCurrentMonth = selectedYear === currentYear && m.index === currentMonthIdx;
             const hasActivity = m.activeDays > 0;
@@ -870,6 +971,12 @@ export const YourYearTab: React.FC = () => {
         </div>
       </section>
 
+      {/* Retrospectiva Anual de Frequência de Atividades */}
+      <YearFrequencyRetrospectiveCard
+        selectedYear={selectedYear}
+        onSelectYear={setSelectedYear}
+      />
+
       {/* Create / Edit Year Milestone Sheet */}
       <ResponsiveSheet
         open={modalOpen}
@@ -892,7 +999,7 @@ export const YourYearTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -900,7 +1007,7 @@ export const YourYearTab: React.FC = () => {
               type="submit"
               form="year-milestone-form"
               disabled={!formTitle.trim() || !formDate}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all shrink-0 cursor-pointer"
             >
               {editingMilestone ? 'Salvar Alterações' : 'Adicionar Marco'}
             </button>

@@ -24,8 +24,11 @@ import { ResponsiveSheet } from '../ui/ResponsiveSheet';
 import {
   DeepLinkInput,
   FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   PillarSelector,
   TactileInput,
+  TactileSelect,
   TwoStepDeleteButton,
 } from '../ui/TactileFormControls';
 
@@ -230,8 +233,8 @@ export const LearningTab: React.FC = () => {
       </header>
 
       {/* Top KPI Strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bento rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Em Andamento
@@ -557,7 +560,7 @@ export const LearningTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--card-hover)] transition-colors shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
             >
               Cancelar
             </button>
@@ -565,7 +568,7 @@ export const LearningTab: React.FC = () => {
               type="submit"
               form="learning-item-form"
               disabled={!formTitle.trim()}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 transition-all shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
             >
               {editingItem ? 'Salvar Alterações' : 'Adicionar Estudo'}
             </button>
@@ -587,34 +590,34 @@ export const LearningTab: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <FieldLabel>Tipo</FieldLabel>
-              <select
+              <FieldLabel htmlFor="learning-type-select">Tipo</FieldLabel>
+              <TactileSelect
+                id="learning-type-select"
                 value={formType}
                 onChange={(e) => setFormType(e.target.value as LearningItemType)}
-                className="w-full h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
               >
                 {LEARNING_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {LEARNING_TYPE_LABELS[t]}
                   </option>
                 ))}
-              </select>
+              </TactileSelect>
             </div>
             <div>
-              <FieldLabel>Status</FieldLabel>
-              <select
+              <FieldLabel htmlFor="learning-status-select">Status</FieldLabel>
+              <TactileSelect
+                id="learning-status-select"
                 value={formStatus}
                 onChange={(e) => setFormStatus(e.target.value as LearningStatus)}
-                className="w-full h-10 rounded-lg border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
               >
                 {LEARNING_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {LEARNING_STATUS_LABELS[s]}
                   </option>
                 ))}
-              </select>
+              </TactileSelect>
             </div>
           </div>
 
@@ -691,7 +694,7 @@ export const LearningTab: React.FC = () => {
                   setReadingLinkOpen(false);
                   showToast('Atalho removido.');
                 }}
-                className="mr-auto rounded-xl border border-[var(--card-border)] px-3.5 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--coral)] transition-colors shrink-0"
+                className="mr-auto inline-flex items-center justify-center min-h-[40px] rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/15 transition-colors shrink-0 cursor-pointer"
               >
                 Remover
               </button>
@@ -699,14 +702,14 @@ export const LearningTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setReadingLinkOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_SECONDARY_BTN_CLASS} shrink-0`}
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="learning-reading-link-form"
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 shrink-0"
+              className={`flex-1 sm:flex-none ${MODAL_PRIMARY_BTN_CLASS} shrink-0`}
             >
               Salvar Atalho
             </button>

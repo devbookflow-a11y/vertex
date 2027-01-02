@@ -29,12 +29,20 @@ import {
   formatSafeUrl,
   getHabitCurrentStreak,
   getTodayDateKey,
+  isDateInPause,
   isRoutineFlowScheduledOnDay,
   parseDateKey,
   toDateKey,
 } from '../../types/planner';
 import { ResponsiveSheet } from '../ui/ResponsiveSheet';
-import { FieldLabel, TactileInput } from '../ui/TactileFormControls';
+import {
+  FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+  PillarSelector,
+  TactileInput,
+  TactileSelect,
+} from '../ui/TactileFormControls';
 
 const PERIODS: {
   id: RoutineTimeOfDay;
@@ -255,7 +263,7 @@ export const RoutinesTab: React.FC = () => {
   // Habit + routine streak & weekly consistency for side KPIs and mini heatmap
   const weeklyAnalytics = useMemo(() => {
     const bestHabitStreak = state.habits.reduce(
-      (max, h) => Math.max(max, getHabitCurrentStreak(h, todayKey)),
+      (max, h) => Math.max(max, getHabitCurrentStreak(h, todayKey, state.vacation_periods)),
       0
     );
 
@@ -346,17 +354,20 @@ export const RoutinesTab: React.FC = () => {
         const hasScheduled = state.routineFlows.some((f) => isRoutineFlowScheduledOnDay(f, dow));
 
         let intensity = 0;
+        const isDayFrozen = Boolean(
+          isDateInPause(dateKey, state.vacation_periods, 'freezeStreaks')
+        );
         if (!isFuture) {
           const habitsCompleted = state.habits.filter((h) => h.completedDates.includes(dateKey)).length;
-          if (hasScheduled || state.habits.length > 0) {
-            eligibleDaysCount += 1;
-          }
           if (isToday) {
             const routineScore = todayStats.pct / 100;
             const habitScore = state.habits.length > 0 ? habitsCompleted / state.habits.length : 0;
             intensity = Math.max(routineScore, habitScore);
           } else if (state.habits.length > 0) {
             intensity = Math.min(1, habitsCompleted / state.habits.length);
+          }
+          if ((hasScheduled || state.habits.length > 0) && (!isDayFrozen || intensity > 0)) {
+            eligibleDaysCount += 1;
           }
           if (intensity > 0) activeDaysCount += 1;
         }
@@ -375,7 +386,15 @@ export const RoutinesTab: React.FC = () => {
       matrixWeeks,
       weeklyConsistencyPct,
     };
-  }, [state.habits, state.routineFlows, todayDate, todayDow, todayKey, todayStats.pct]);
+  }, [
+    state.habits,
+    state.routineFlows,
+    state.vacation_periods,
+    todayDate,
+    todayDow,
+    todayKey,
+    todayStats.pct,
+  ]);
 
   const visibleFlows = useMemo(() => {
     if (scopeFilter === 'today') {
@@ -467,24 +486,23 @@ export const RoutinesTab: React.FC = () => {
                   Rotinas diárias zeram automaticamente a cada dia a partir deste horário local.
                   Rotinas semanais zeram às segundas-feiras.
                 </p>
-                <input
+                <TactileInput
                   type="time"
                   value={draftResetTime}
                   onChange={(e) => setDraftResetTime(e.target.value)}
-                  className="w-full h-9 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm font-mono text-[var(--text-main)] focus:outline-none focus:ring-2"
+                  className="font-mono tabular-nums"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setResetPopoverOpen(false)}
-                    className="rounded-lg border border-[var(--card-border)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                    className="min-h-[36px] rounded-xl border border-[var(--card-border)] px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white"
-                    style={{ backgroundColor: 'var(--accent)' }}
+                    className="min-h-[36px] rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-95 transition-opacity cursor-pointer"
                   >
                     Salvar
                   </button>
@@ -506,8 +524,8 @@ export const RoutinesTab: React.FC = () => {
       </div>
 
       {/* Compact Top KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bento rounded-2xl p-4 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Conclusão Hoje
@@ -1097,15 +1115,14 @@ export const RoutinesTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_SECONDARY_BTN_CLASS}`}
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="routine-flow-form"
-              className="flex-1 sm:flex-none rounded-xl px-5 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-90 transition-opacity shrink-0"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_PRIMARY_BTN_CLASS}`}
             >
               {editingFlow ? 'Salvar Alterações' : 'Criar Rotina'}
             </button>
@@ -1114,7 +1131,7 @@ export const RoutinesTab: React.FC = () => {
       >
         <form id="routine-flow-form" onSubmit={handleSave} className="space-y-4">
           <div>
-            <FieldLabel htmlFor="routine-title">Nome da Rotina</FieldLabel>
+            <FieldLabel htmlFor="routine-title" required>Nome da Rotina</FieldLabel>
             <TactileInput
               id="routine-title"
               value={title}
@@ -1124,44 +1141,36 @@ export const RoutinesTab: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <FieldLabel htmlFor="routine-period">Período</FieldLabel>
-              <select
-                id="routine-period"
-                value={timeOfDay}
-                onChange={(e) => setTimeOfDay(e.target.value as RoutineTimeOfDay)}
-                className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] focus:outline-none focus:ring-2"
-              >
-                {PERIODS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="routine-pillar">Pilar de Vida</FieldLabel>
-              <select
-                id="routine-pillar"
-                value={pillarId}
-                onChange={(e) => setPillarId(e.target.value as PillarId)}
-                className="w-full h-10 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-main)] focus:outline-none focus:ring-2"
-              >
-                {PILLAR_LIST.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <FieldLabel htmlFor="routine-period">Período</FieldLabel>
+            <TactileSelect
+              id="routine-period"
+              value={timeOfDay}
+              onChange={(e) => setTimeOfDay(e.target.value as RoutineTimeOfDay)}
+            >
+              {PERIODS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </TactileSelect>
+          </div>
+
+          <div>
+            <FieldLabel>Pilar de Vida</FieldLabel>
+            <PillarSelector
+              value={pillarId}
+              onChange={(p) => {
+                if (p) setPillarId(p);
+              }}
+            />
           </div>
 
           {/* Days of Week Selector + Quick Presets */}
           <div className="space-y-2.5 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel>Dias da Semana</FieldLabel>
-              <span className="text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
+              <span className="text-[11px] font-medium text-primary">
                 {formatDaysOfWeekBullets(daysOfWeek)}
               </span>
             </div>
@@ -1176,12 +1185,11 @@ export const RoutinesTab: React.FC = () => {
                     onClick={() => toggleDaySelection(wd.id)}
                     aria-pressed={selected}
                     title={wd.label}
-                    className={`h-9 rounded-xl border text-xs font-mono font-semibold transition-all ${
+                    className={`h-10 rounded-xl border text-xs font-mono font-semibold transition-all cursor-pointer ${
                       selected
-                        ? 'text-white border-transparent shadow-sm'
-                        : 'border-[var(--card-border)] bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                        : 'border-[var(--card-border)] bg-card text-muted-foreground hover:text-foreground'
                     }`}
-                    style={selected ? { backgroundColor: 'var(--accent)' } : undefined}
                   >
                     {wd.letter}
                   </button>

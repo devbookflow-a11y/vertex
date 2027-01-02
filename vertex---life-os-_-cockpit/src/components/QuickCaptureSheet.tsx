@@ -7,8 +7,11 @@ import {
   DeepLinkInput,
   DurationSelector,
   FieldLabel,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
   PillarSelector,
   TactileInput,
+  useDesktopAutoFocus,
 } from './ui/TactileFormControls';
 
 type CaptureDestination = 'inbox' | 'week' | 'today';
@@ -59,12 +62,7 @@ export const QuickCaptureSheet: React.FC = () => {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [setQuickCaptureOpen]);
 
-  useEffect(() => {
-    if (quickCaptureOpen) {
-      const timer = window.setTimeout(() => inputRef.current?.focus(), 70);
-      return () => window.clearTimeout(timer);
-    }
-  }, [quickCaptureOpen]);
+  useDesktopAutoFocus(inputRef, quickCaptureOpen);
 
   const resetForm = () => {
     setText('');
@@ -131,7 +129,7 @@ export const QuickCaptureSheet: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuickCaptureOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_SECONDARY_BTN_CLASS}`}
             >
               Cancelar
             </button>
@@ -139,7 +137,7 @@ export const QuickCaptureSheet: React.FC = () => {
               type="submit"
               form="quick-capture-form"
               disabled={!text.trim()}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover active:scale-[0.99] disabled:opacity-40 transition-all duration-150 shrink-0"
+              className={`flex-1 sm:flex-none shrink-0 ${MODAL_PRIMARY_BTN_CLASS}`}
             >
               <Send className="h-4 w-4 shrink-0" />
               <span>
@@ -171,7 +169,7 @@ export const QuickCaptureSheet: React.FC = () => {
           {/* Visual Destination Toggle */}
           <div>
             <FieldLabel>Destino</FieldLabel>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1 border border-input">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] dark:border-white/10">
               {([
                 { id: 'inbox', label: 'Inbox', icon: Inbox, disabled: false },
                 { id: 'week', label: 'Semana', icon: CalendarRange, disabled: false },
@@ -190,12 +188,12 @@ export const QuickCaptureSheet: React.FC = () => {
                     type="button"
                     disabled={dest.disabled}
                     onClick={() => setDestination(dest.id)}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-xs font-medium transition-all duration-150 whitespace-nowrap disabled:opacity-40 ${
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-2 min-h-[38px] text-xs font-medium transition-all duration-150 whitespace-nowrap disabled:opacity-40 cursor-pointer ${
                       active
                         ? dest.id === 'today'
                           ? 'bg-primary text-primary-foreground shadow-xs'
-                          : 'bg-card text-foreground border border-border shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                          : 'bg-card text-foreground border border-[var(--card-border)] shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground border border-transparent'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />

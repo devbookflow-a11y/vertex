@@ -821,40 +821,48 @@ export const FocusedWorkoutPlayer: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="finish-workout-heading"
-          className="fixed inset-0 z-30 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+          onClick={() => setFinishModalOpen(false)}
+          className="fixed inset-0 z-30 flex items-end md:items-center justify-center bg-black/30 dark:bg-black/60 backdrop-blur-sm p-0 md:p-5 animate-fade-in"
         >
           <form
             onSubmit={handleSaveAndComplete}
-            className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-[var(--card-border)] bg-[var(--card)] text-[var(--text-main)] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            onClick={(e) => e.stopPropagation()}
+            className="flex flex-col max-h-[90dvh] w-full md:max-w-md rounded-t-3xl md:rounded-3xl border border-[var(--card-border)] dark:border-white/10 bg-card text-card-foreground shadow-2xl overflow-hidden animate-sheet-up"
           >
-            <div className="p-5 sm:p-6 space-y-5">
-              {/* Header */}
-              <div className="space-y-1">
-                <p className="text-[11px] font-medium text-[var(--text-muted)]">
-                  Resumo da sessão
-                </p>
-                <h2
-                  id="finish-workout-heading"
-                  className="text-lg font-semibold tracking-tight text-[var(--text-main)] leading-snug"
-                >
-                  {activeWorkoutSession.workoutTitle}
-                </h2>
-              </div>
+            {/* Mobile grab handle */}
+            <div className="md:hidden pt-3 pb-1 flex justify-center shrink-0">
+              <span className="h-1 w-10 rounded-full bg-foreground/15 dark:bg-white/20" />
+            </div>
 
+            {/* Sticky Header */}
+            <div className="px-5 py-4 border-b border-[var(--card-border)] dark:border-white/10 shrink-0">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Resumo da sessão
+              </p>
+              <h2
+                id="finish-workout-heading"
+                className="text-base font-semibold tracking-tight text-card-foreground leading-snug mt-0.5 truncate"
+              >
+                {activeWorkoutSession.workoutTitle}
+              </h2>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
               {/* Real Duration + Sets/Exercises Summary */}
               <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] p-3.5">
                 <div className="space-y-0.5 min-w-0">
-                  <span className="text-[11px] text-[var(--text-muted)]">Tempo total real</span>
-                  <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-[var(--text-main)]">
+                  <span className="text-[11px] text-muted-foreground">Tempo total real</span>
+                  <p className="font-mono text-sm sm:text-base font-semibold tabular-nums text-foreground">
                     {formatDurationSummaryPT(elapsedSeconds)}
                   </p>
                 </div>
                 <div className="space-y-0.5 min-w-0 border-l border-[var(--card-border)] pl-3">
-                  <span className="text-[11px] text-[var(--text-muted)]">Execução</span>
-                  <p className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-[var(--text-main)]">
+                  <span className="text-[11px] text-muted-foreground">Execução</span>
+                  <p className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-foreground">
                     {progress.completedExercises}/{progress.totalExercises} exerc.
                   </p>
-                  <p className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                  <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
                     {progress.completedSets}/{progress.totalSets} séries
                   </p>
                 </div>
@@ -862,7 +870,7 @@ export const FocusedWorkoutPlayer: React.FC = () => {
 
               {/* Percepção de esforço / energia */}
               <div className="space-y-2">
-                <span className="block text-xs font-medium text-[var(--text-muted)]">
+                <span className="block text-xs font-medium text-muted-foreground">
                   Percepção de esforço
                 </span>
                 <div className="grid grid-cols-3 gap-2">
@@ -874,10 +882,10 @@ export const FocusedWorkoutPlayer: React.FC = () => {
                         type="button"
                         onClick={() => setEffortLevel(opt.id)}
                         aria-pressed={selected}
-                        className={`rounded-xl border px-2.5 py-2.5 min-h-[48px] text-center transition-all ${
+                        className={`rounded-xl border px-2.5 py-2.5 min-h-[44px] text-center transition-all cursor-pointer ${
                           selected
                             ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--accent)] font-semibold'
-                            : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-[var(--text-main)] hover:border-[var(--card-hover)]'
+                            : 'border-[var(--card-border)] bg-[var(--bg-surface)] text-foreground hover:border-[var(--card-hover)]'
                         }`}
                       >
                         <span className="block text-xs sm:text-sm">{opt.label}</span>
@@ -891,7 +899,7 @@ export const FocusedWorkoutPlayer: React.FC = () => {
               <div className="space-y-1.5">
                 <label
                   htmlFor="focused-workout-notes"
-                  className="block text-xs font-medium text-[var(--text-muted)]"
+                  className="block text-xs font-medium text-muted-foreground"
                 >
                   Observações da sessão (opcional)
                 </label>
@@ -901,60 +909,60 @@ export const FocusedWorkoutPlayer: React.FC = () => {
                   value={sessionNotes}
                   onChange={(e) => setSessionNotes(e.target.value)}
                   placeholder="Ex.: aumentei a carga no supino, ótima energia hoje..."
-                  className="w-full rounded-xl border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-2 text-xs sm:text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:border-[var(--accent)] resize-none"
+                  className="w-full rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-[var(--bg-surface)] px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 focus-visible:border-[var(--accent)] resize-none transition-all"
                 />
               </div>
+            </div>
 
-              {/* Action Buttons */}
-              <div className="space-y-2.5 pt-1">
-                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFinishModalOpen(false)}
-                    className="flex-1 rounded-xl border border-[var(--card-border)] bg-transparent px-4 min-h-[44px] text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"
-                  >
-                    Voltar ao treino
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 min-h-[44px] text-sm font-semibold text-white hover:opacity-90 active:scale-[0.98] transition-all"
-                  >
-                    <Check className="h-4 w-4 stroke-[2.5]" />
-                    <span>Salvar e Concluir</span>
-                  </button>
-                </div>
+            {/* Sticky Footer */}
+            <div className="shrink-0 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] border-t border-[var(--card-border)] dark:border-white/10 bg-card space-y-2.5">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFinishModalOpen(false)}
+                  className="flex-1 inline-flex items-center justify-center rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 min-h-[42px] text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors cursor-pointer"
+                >
+                  Voltar ao treino
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 min-h-[42px] text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <Check className="h-4 w-4 stroke-[2.5]" />
+                  <span>Salvar e Concluir</span>
+                </button>
+              </div>
 
-                {/* Discreet discard option */}
-                <div className="flex justify-center pt-1">
-                  {confirmDiscard ? (
-                    <div className="inline-flex items-center gap-2 text-xs">
-                      <span className="text-[var(--text-muted)]">Descartar sem salvar?</span>
-                      <button
-                        type="button"
-                        onClick={discardFocusedWorkout}
-                        className="font-semibold text-destructive hover:underline"
-                      >
-                        Sim, descartar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDiscard(false)}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-main)]"
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  ) : (
+              {/* Discreet discard option */}
+              <div className="flex justify-center">
+                {confirmDiscard ? (
+                  <div className="inline-flex items-center gap-2.5 text-xs py-1">
+                    <span className="text-muted-foreground">Descartar sem salvar?</span>
                     <button
                       type="button"
-                      onClick={() => setConfirmDiscard(true)}
-                      className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-destructive transition-colors"
+                      onClick={discardFocusedWorkout}
+                      className="font-semibold text-destructive hover:underline cursor-pointer"
                     >
-                      <Trash2 className="h-3 w-3" />
-                      <span>Descartar treino</span>
+                      Sim, descartar
                     </button>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDiscard(false)}
+                      className="text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDiscard(true)}
+                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive transition-colors py-1 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Descartar treino</span>
+                  </button>
+                )}
               </div>
             </div>
           </form>

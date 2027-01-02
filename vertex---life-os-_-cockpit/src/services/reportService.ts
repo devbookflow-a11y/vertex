@@ -10,6 +10,7 @@ import {
   getTaskEffectiveDateKey,
   getTimeBlockDurationMinutes,
   getTodayDateKey,
+  isDateInPause,
   isHabitScheduledOnDay,
   isRecurringTask,
   parseDateKey,
@@ -255,11 +256,15 @@ export function buildConsolidatedReport(
     while (cursor <= endDt) {
       const key = toDateKey(cursor);
       const dow = cursor.getDay();
+      const isDayFrozen = Boolean(isDateInPause(key, state.vacation_periods, 'freezeStreaks'));
       for (const h of state.habits) {
         if (isHabitScheduledOnDay(h, dow)) {
-          habitCheckinsExpected += 1;
-          if (h.completedDates.includes(key)) {
+          const isDone = h.completedDates.includes(key);
+          if (isDone) {
+            habitCheckinsExpected += 1;
             habitCheckinsDone += 1;
+          } else if (!isDayFrozen) {
+            habitCheckinsExpected += 1;
           }
         }
       }
@@ -275,7 +280,7 @@ export function buildConsolidatedReport(
   const activeChallenges = state.challenges
     .filter((c) => c.status !== 'archived')
     .map((c) => {
-      const summary = getChallengeSummary(c, todayKey);
+      const summary = getChallengeSummary(c, todayKey, state.vacation_periods);
       const periodCheckins = c.completedDates.filter((d) => isWithin(d, startKey, endKey)).length;
       return {
         id: c.id,

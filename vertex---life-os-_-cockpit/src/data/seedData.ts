@@ -1,4 +1,6 @@
 import {
+  ActivityLog,
+  ActivityTracker,
   Challenge,
   ColorThemeId,
   DEFAULT_USER_PROFILE,
@@ -863,6 +865,7 @@ export function createEmptyCleanState(
     tasks: [],
     timeBlocks: [],
     holidays: createInitialBrazilianHolidays(),
+    vacation_periods: [],
     routines: [],
     inbox: [],
     weeklyReview: {
@@ -872,8 +875,73 @@ export function createEmptyCleanState(
       step4NextWeekPlan: false,
     },
     dailyWellbeing: {},
+    activity_trackers: [],
+    activity_logs: [],
     updatedAt: now,
   };
+}
+
+export function createSeedActivityTrackers(): ActivityTracker[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'act_futebol',
+      title: 'Futebol',
+      pillar: 'Autocuidado',
+      icon: 'trophy',
+      goalCount: 2,
+      goalPeriod: 'week',
+      archived: false,
+      createdAt: now,
+    },
+    {
+      id: 'act_violao',
+      title: 'Violão / Guitarra',
+      pillar: 'Estilo de Vida',
+      icon: 'music',
+      goalCount: 8,
+      goalPeriod: 'month',
+      archived: false,
+      createdAt: now,
+    },
+    {
+      id: 'act_leitura',
+      title: 'Leitura Livre',
+      pillar: 'Visão',
+      icon: 'book',
+      goalCount: 40,
+      goalPeriod: 'year',
+      archived: false,
+      createdAt: now,
+    },
+  ];
+}
+
+export function createSeedActivityLogs(): ActivityLog[] {
+  const todayKey = getTodayDateKey();
+  return [
+    {
+      id: 'actlog_1',
+      trackerId: 'act_futebol',
+      loggedAt: `${addDaysToDateKey(todayKey, -2)}T19:30:00`,
+      durationMinutes: 60,
+      note: 'Society com a turma',
+    },
+    {
+      id: 'actlog_2',
+      trackerId: 'act_violao',
+      loggedAt: `${addDaysToDateKey(todayKey, -1)}T21:00:00`,
+      durationMinutes: 30,
+      note: 'Treino de dedilhado',
+    },
+    {
+      id: 'actlog_3',
+      trackerId: 'act_leitura',
+      loggedAt: `${todayKey}T08:15:00`,
+      durationMinutes: 25,
+      note: null,
+    },
+  ];
 }
 
 export function createSeedState(
@@ -1197,6 +1265,7 @@ export function createSeedState(
         completedDates: [],
       },
     ],
+    vacation_periods: [],
     routines: [],
     inbox: [
       {
@@ -1225,6 +1294,8 @@ export function createSeedState(
       step4NextWeekPlan: false,
     },
     dailyWellbeing: {},
+    activity_trackers: createSeedActivityTrackers(),
+    activity_logs: createSeedActivityLogs(),
     updatedAt: now,
   };
 }

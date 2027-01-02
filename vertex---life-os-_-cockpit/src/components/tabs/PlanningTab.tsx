@@ -47,6 +47,7 @@ import {
   getTodayDateKey,
   getTodayDayOfWeek,
   getWeekDateKeys,
+  isDateInPause,
   isTaskCompletedOnDate,
   isTaskTop3ForDate,
   isTimeBlockExpired,
@@ -208,13 +209,20 @@ export const PlanningTab: React.FC = () => {
   // Contextual overload check when viewing Today inside Dia (24h)
   const todayOverloadInfo = useMemo(() => {
     const capacity = getEffectiveDailyCapacityMinutes(state.settings, state.timeBlocks);
+    if (isDateInPause(todayKey, state.vacation_periods, 'hideBurnoutAlerts')) {
+      return {
+        isOverloaded: false,
+        pendingMinutes: 0,
+        capacity,
+      };
+    }
     const pendingMinutes = state.tasks
       .filter((t) => {
         if (t.archived || t.itemType === 'event' || isTaskCompletedOnDate(t, todayKey)) {
           return false;
         }
         if (isTaskTop3ForDate(t, todayKey)) return true;
-        if (doesTaskOccurOnDate(t, todayKey)) return true;
+        if (doesTaskOccurOnDate(t, todayKey, state.vacation_periods)) return true;
         if (!t.dueDate && t.plannedDay === todayDow) return true;
         return false;
       })
@@ -224,11 +232,11 @@ export const PlanningTab: React.FC = () => {
       pendingMinutes,
       capacity,
     };
-  }, [state.tasks, state.settings, state.timeBlocks, todayKey, todayDow]);
+  }, [state.tasks, state.settings, state.timeBlocks, state.vacation_periods, todayKey, todayDow]);
 
   // Lateral Card 1: Tasks for selectedDate (or Today)
   const lateralDayTasks = useMemo(() => {
-    const raw = getTaskOccurrencesOnDate(state.tasks, selectedDate).filter(
+    const raw = getTaskOccurrencesOnDate(state.tasks, selectedDate, state.vacation_periods).filter(
       (o) => o.task.itemType !== 'event'
     );
     const seen = new Set(raw.map((o) => o.task.id));
@@ -251,7 +259,7 @@ export const PlanningTab: React.FC = () => {
       const bDone = isTaskCompletedOnDate(b.task, selectedDate) ? 1 : 0;
       return aDone - bDone;
     });
-  }, [state.tasks, selectedDate, todayKey, todayDow]);
+  }, [state.tasks, state.vacation_periods, selectedDate, todayKey, todayDow]);
 
   const lateralDoneCount = useMemo(
     () =>
@@ -532,7 +540,7 @@ export const PlanningTab: React.FC = () => {
                 <div
                   role="dialog"
                   aria-label="Selecionar data no calendário"
-                  className="bento absolute left-0 top-full mt-2 z-50 w-[280px] rounded-2xl p-3.5 shadow-2xl space-y-3 animate-fade-in"
+                  className="bento absolute left-0 top-full mt-2 z-50 w-[min(280px,calc(100vw-2rem))] rounded-2xl p-3.5 shadow-2xl space-y-3 animate-fade-in"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <button
@@ -634,7 +642,7 @@ export const PlanningTab: React.FC = () => {
             <div
               role="tablist"
               aria-label="Modo da agenda"
-              className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] flex-1 sm:flex-initial overflow-x-auto"
+              className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-surface)] p-1 border border-[var(--card-border)] flex-1 sm:flex-initial max-w-full overflow-x-auto touch-scroll-x"
             >
               {VIEW_OPTIONS.map((opt) => {
                 const Icon = opt.icon;
@@ -725,9 +733,9 @@ export const PlanningTab: React.FC = () => {
 
         {/* Quick Filter Bar (Tudo | Tarefas | Eventos) */}
         {showAgendaBentoGrid && (
-          <div className="pt-2.5 border-t border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">Exibir:</span>
+          <div className="pt-2.5 border-t border-[var(--card-border)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-medium text-[var(--text-muted)] shrink-0">Exibir:</span>
               <div
                 role="tablist"
                 aria-label="Filtrar agenda por tipo"
@@ -776,10 +784,10 @@ export const PlanningTab: React.FC = () => {
                   onClick={() => setShutdownOpen(true)}
                   aria-label="Encerrar Dia"
                   title="Abrir ritual de encerramento do dia"
-                  className="group inline-flex items-center gap-1.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] px-2.5 sm:px-3 py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)]/45 hover:bg-[var(--accent-tint)]/55 hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 min-h-[30px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/45"
+                  className="group inline-flex items-center gap-1.5 rounded-full border border-[var(--card-border)] bg-[var(--bg-surface)] px-3 py-1.5 sm:py-1 text-xs font-medium text-[var(--text-main)] hover:border-[var(--accent)]/45 hover:bg-[var(--accent-tint)]/55 hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0 min-h-[36px] sm:min-h-[30px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/45"
                 >
                   <Moon className="h-3.5 w-3.5 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors shrink-0" />
-                  <span className="hidden min-[380px]:inline">Encerrar Dia</span>
+                  <span>Encerrar Dia</span>
                 </button>
               )}
             </div>
@@ -883,6 +891,7 @@ export const PlanningTab: React.FC = () => {
                 sidebarCols="4"
                 onScheduleOnDate={(dateKey) => openNewTaskAtDateTime(dateKey, '')}
                 onEditTask={openEditTask}
+                onEditTimeBlock={openEditBlockModal}
               />
             )}
           </div>
@@ -891,7 +900,7 @@ export const PlanningTab: React.FC = () => {
           {planningView === 'day' && (
           <aside className="lg:col-span-4 space-y-5 min-w-0">
             {/* Bento Card 1: Tarefas de Hoje / do Dia */}
-            <section className="bento rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <section className="bento rounded-2xl p-4 sm:p-5 space-y-3.5 w-full max-w-full overflow-hidden">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <span className="block text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
@@ -1036,7 +1045,7 @@ export const PlanningTab: React.FC = () => {
             </section>
 
             {/* Bento Card 2: Lembretes / Blocos Fixos com Prazo */}
-            <section className="bento rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <section className="bento rounded-2xl p-4 sm:p-5 space-y-3.5 w-full max-w-full overflow-hidden">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <span className="block text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
@@ -1206,7 +1215,7 @@ export const PlanningTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setBlockModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-[var(--card-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground transition-colors shrink-0 cursor-pointer"
             >
               Cancelar
             </button>
@@ -1214,7 +1223,7 @@ export const PlanningTab: React.FC = () => {
               type="submit"
               form="planning-block-form"
               disabled={!blockTitle.trim() || isBlockDateRangeInvalid}
-              className="flex-1 sm:flex-none rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white shadow-sm hover:opacity-90 active:scale-[0.99] disabled:opacity-40 transition-all duration-150 shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] disabled:opacity-40 transition-all duration-150 shrink-0 cursor-pointer"
             >
               {editingBlock ? 'Salvar Alterações' : 'Adicionar Bloco'}
             </button>
@@ -1236,7 +1245,7 @@ export const PlanningTab: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <FieldLabel htmlFor="planning-block-start">Início</FieldLabel>
               <TactileInput

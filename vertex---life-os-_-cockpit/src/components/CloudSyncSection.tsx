@@ -295,7 +295,7 @@ export const CloudSyncSection: React.FC = () => {
             <button
               type="button"
               onClick={() => setSqlModalOpen(false)}
-              className="flex-1 sm:flex-none rounded-xl border border-input bg-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] rounded-xl border border-[var(--card-border)] dark:border-white/10 bg-transparent px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:bg-[var(--bg-surface)] hover:text-foreground active:scale-[0.98] transition-all shrink-0 cursor-pointer"
             >
               Fechar
             </button>
@@ -304,7 +304,7 @@ export const CloudSyncSection: React.FC = () => {
               onClick={() => {
                 void handleCopySql();
               }}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors shrink-0"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 min-h-[40px] rounded-xl bg-primary px-4 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:opacity-95 active:scale-[0.98] transition-all shrink-0 cursor-pointer"
             >
               {copiedSql ? <Check className="h-4 w-4 shrink-0" /> : <Copy className="h-4 w-4 shrink-0" />}
               <span>{copiedSql ? 'Script SQL Copiado!' : 'Copiar Script SQL'}</span>
